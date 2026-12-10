@@ -2,11 +2,11 @@
   "manifest_version": 1,
   "id": "com.cctoolbox.jsongrid",
   "name": "CC 工具箱 · JSON 解析",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "publisher": "cctoolbox",
   "description": "在 DBX 工作台里直接解析 JSON：树形/表格视图、嵌套展开、格式化、高级筛选、导出。",
   "icon": "assets/plugin.svg",
-  "source": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/tree/v0.2.8",
+  "source": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/tree/v0.2.9",
   "engines": {
     "dbx": ">=0.6.0",
     "host_api": "^1.4"
@@ -14,7 +14,8 @@
   "permissions": [
     "host.storage",
     "host.connections:read",
-    "host.data:read"
+    "host.data:read",
+    "host.filesystem"
   ],
   "entrypoints": {
     "backend": {
@@ -74,6 +75,151 @@
           "group": "primary",
           "order": 120
         }
+      ]
+    },
+    {
+      "type": "connection-provider",
+      "id": "com.cctoolbox.jsongrid.dbf",
+      "label": "DBF 数据文件（CC 工具箱）",
+      "icon": "assets/plugin.svg",
+      "database_type": "cc-dbf",
+      "description": "连接单个 DBF 文件或一个 DBF 目录，在 DBF Studio 工作台中浏览、编辑并导出数据表。",
+      "fields": [
+        {
+          "key": "display_name",
+          "label": "连接名称",
+          "type": "text",
+          "binding": "name",
+          "required": true,
+          "placeholder": "例如：深市 S68 申报文件"
+        },
+        {
+          "key": "source",
+          "label": "数据源",
+          "type": "radio",
+          "binding": "config",
+          "default": "file",
+          "required": true,
+          "options": [
+            {
+              "label": "单个 DBF 文件",
+              "value": "file"
+            },
+            {
+              "label": "DBF 目录（批量）",
+              "value": "folder"
+            }
+          ]
+        },
+        {
+          "key": "file",
+          "label": "DBF 文件",
+          "type": "text",
+          "binding": "config",
+          "placeholder": "例如：D:\\data\\S68.DBF",
+          "description": "同目录下的 .DBT / .FPT 备注文件会被自动识别。",
+          "picker": {
+            "kind": "file",
+            "accept": [
+              ".dbf"
+            ]
+          },
+          "visible_when": {
+            "field": "source",
+            "one_of": [
+              "file"
+            ]
+          },
+          "required_when": {
+            "field": "source",
+            "one_of": [
+              "file"
+            ]
+          }
+        },
+        {
+          "key": "folder",
+          "label": "数据目录",
+          "type": "text",
+          "binding": "config",
+          "placeholder": "例如：D:\\data\\props",
+          "description": "列出目录下全部 DBF 文件，可逐个数据表切换。",
+          "picker": {
+            "kind": "directory"
+          },
+          "visible_when": {
+            "field": "source",
+            "one_of": [
+              "folder"
+            ]
+          },
+          "required_when": {
+            "field": "source",
+            "one_of": [
+              "folder"
+            ]
+          }
+        },
+        {
+          "key": "encoding",
+          "label": "字符集",
+          "type": "select",
+          "binding": "config",
+          "default": "auto",
+          "description": "auto 会结合文件头语言驱动与内容自动判断；中文交换文件通常是 GBK。",
+          "options": [
+            {
+              "label": "自动识别",
+              "value": "auto"
+            },
+            {
+              "label": "GBK（简体中文，交易所常用）",
+              "value": "gbk"
+            },
+            {
+              "label": "UTF-8",
+              "value": "utf-8"
+            },
+            {
+              "label": "Big5（繁体中文）",
+              "value": "cp950"
+            },
+            {
+              "label": "Shift-JIS（日文）",
+              "value": "cp932"
+            },
+            {
+              "label": "EUC-KR（韩文）",
+              "value": "cp949"
+            },
+            {
+              "label": "Windows-1252",
+              "value": "windows-1252"
+            },
+            {
+              "label": "CP437",
+              "value": "cp437"
+            },
+            {
+              "label": "CP866（俄文）",
+              "value": "cp866"
+            }
+          ]
+        },
+        {
+          "key": "allow_write",
+          "label": "允许写回原文件",
+          "type": "boolean",
+          "binding": "config",
+          "default": false,
+          "description": "关闭时保存会另存为新文件；开启后保存先备份为 .bak 再替换原文件。"
+        }
+      ],
+      "workbench": "com.cctoolbox.jsongrid.workbench",
+      "capabilities": [
+        "test",
+        "connect",
+        "disconnect"
       ]
     }
   ],

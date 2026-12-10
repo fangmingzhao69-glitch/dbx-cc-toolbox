@@ -48,6 +48,8 @@ if ($hasBackend) {
   New-Item -ItemType Directory -Force $binDir | Out-Null
   dotnet publish (Join-Path $root 'sidecar\InvoiceSidecarNoWf') -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:Version=$Version -o $binDir 2>&1 | Select-Object -Last 3
   if ($LASTEXITCODE -ne 0) { throw '侧车编译失败' }
+  node scripts/build-dbf-sidecar.mjs
+  if ($LASTEXITCODE -ne 0) { throw 'DBF 侧车编译失败' }
 } else {
   Write-Host '[2/6] 跳过侧车编译（纯前端插件）'
 }

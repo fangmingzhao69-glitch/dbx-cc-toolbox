@@ -5,6 +5,7 @@ import { MAX_TEXT, parseDocument, serializeNode, csvDocument, assertFilterSafe, 
 import { createGridView, describeContainer } from './json-view.js';
 import { createHostAdapter } from './host-adapter.js';
 import { createToolShell } from './registry.js';
+import { isDbfConnection } from '../tools/dbfstudio/index.js';
 import { createPreferences } from '../shared/storage.js';
 import { createToolHost } from '../shared/bridge.js';
 
@@ -743,7 +744,7 @@ window.addEventListener('resize', () => {
 });
 
 // ---------- 与 DBX Host 集成 ----------
-async function initBridge(freshSession) {
+async function initBridge(shell, freshSession) {
   if (!window.dbxPlugin || !window.dbxPlugin.ready) return;
   try {
     await window.dbxPlugin.ready;
@@ -751,6 +752,10 @@ async function initBridge(freshSession) {
     if (theme && theme.appearance === 'dark') applyTheme('dark');
     let inbox, inboxText;
     const receive = (context, initial = false) => {
+      if (isDbfConnection(context)) {
+        shell.receive('dbfstudio', context);
+        return;
+      }
       const text = extractJsonFromContext(context);
       if (text === undefined || state.tabs.some(tab => tab.text === text)) return;
       if (text.length > MAX_TEXT) { toast('DBX 上下文超过 JSON 编辑器大小上限', 'error'); return; }
@@ -829,5 +834,5 @@ function extractJsonFromContext(context) {
   };
   window.addEventListener('pagehide', () => { void close().catch(() => {}); });
   hostAdapter.bridge?.workbench?.onClose(close);
-  await initBridge(!stored?.tabs?.length);
+  await initBridge(shell, !stored?.tabs?.length);
 })().catch(error => toast('JSON 工作台启动失败：' + error.message, 'error'));

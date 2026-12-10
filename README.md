@@ -2,7 +2,7 @@
 
 在 DBX 工作台里直接解析、浏览 JSON——不需要启动外部程序。
 
-当前自托管仓库版本为 **0.2.8（Windows x64）**。「辅助工具」新增票据与证件排版。在 DBX 插件中心刷新 cctoolbox.local 后可更新。详见 [0.2.8 更新说明](docs/release-0.2.8.md)。
+当前自托管仓库版本为 **0.2.9（Windows x64）**。「数据解析」新增 DBF 文件工作台，DBX 新建连接可选择「DBF 数据文件（CC 工具箱）」。在 DBX 插件中心刷新 cctoolbox.local 后可更新。详见 [0.2.9 更新说明](docs/release-0.2.9.md)。
 
 ![screenshot](docs/screenshot.png)
 

@@ -9,6 +9,7 @@ var versionText = assembly.GetCustomAttribute<AssemblyInformationalVersionAttrib
     ?? assembly.GetName().Version?.ToString(3)
     ?? "0.1.19";
 var stdout = Console.Out;
+using var dbf = new DbfSidecar();
 
 while (true)
 {
@@ -26,6 +27,17 @@ while (true)
         var parameters = root.TryGetProperty("params", out var paramsElement) ? paramsElement : default;
         try
         {
+            if (DbfSidecar.Handles(method))
+            {
+                var response = dbf.Call(method, parameters);
+                if (id.ValueKind != JsonValueKind.Undefined)
+                {
+                    WriteResponse(stdout, id,
+                        response.TryGetProperty("result", out var value) ? value : null,
+                        response.TryGetProperty("error", out var failure) ? failure : null);
+                }
+                continue;
+            }
             object? result = method switch
             {
                 "plugin/initialize" => new
@@ -33,7 +45,8 @@ while (true)
                     protocolVersion = 1,
                     capabilities = new[] { "invoice/printers", "invoice/print", "invoice/preview", "invoice/version", "invoice/workspace/open", "invoice/workspace/close", "invoice/files/open",
                         "invoice/files/write", "invoice/files/finish", "invoice/files/remove", "invoice/file/preview", "invoice/job/status", "json/filter", "json/session/load", "json/session/save",
-                        "json/transport/open", "json/transport/write", "json/transport/execute", "json/transport/read", "json/transport/release" },
+                        "json/transport/open", "json/transport/write", "json/transport/execute", "json/transport/read", "json/transport/release" }
+                        .Concat(DbfSidecar.Methods).ToArray(),
                     plugin = new { id = PluginId, version = versionText },
                 },
                 "invoice/version" => new { version = versionText, workspaces = true },
@@ -48,7 +61,8 @@ while (true)
         }
         catch (Exception error)
         {
-            WriteResponse(stdout, id, null, new { code = -32000, message = error.Message });
+            if (id.ValueKind != JsonValueKind.Undefined)
+                WriteResponse(stdout, id, null, new { code = -32000, message = error.Message });
         }
     }
 }

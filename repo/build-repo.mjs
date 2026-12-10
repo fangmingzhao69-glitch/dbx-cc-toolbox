@@ -74,6 +74,10 @@ if (hasBackend) {
   collectDirectory('ui');
   collectDirectory('bin');
   if (!files.size) throw new Error('没有收集到插件文件');
+  if (!files.has(manifest.entrypoints.backend.executable)) throw new Error('缺少插件主侧车');
+  if (manifest.contributions.some(item => item.id === 'com.cctoolbox.jsongrid.dbf') && !files.has('bin/win-x64/cc-dbf-sidecar.exe')) {
+    throw new Error('缺少 DBF 侧车，请先运行 node scripts/build-dbf-sidecar.mjs');
+  }
 } else {
   const unsigned = new AdmZip(unsignedPath);
   for (const entry of unsigned.getEntries()) {

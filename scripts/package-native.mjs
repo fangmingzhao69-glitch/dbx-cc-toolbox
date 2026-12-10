@@ -27,6 +27,7 @@ collect('manifest.json');
 collect('assets');
 collect('ui');
 collect('bin');
+if (!files.has('bin/win-x64/cc-dbf-sidecar.exe')) throw new Error('缺少 DBF 侧车，请先运行 node scripts/build-dbf-sidecar.mjs');
 if (!files.size) throw new Error('没有收集到插件文件');
 
 const sorted = [...files.keys()].sort();

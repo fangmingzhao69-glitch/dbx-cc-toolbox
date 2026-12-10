@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { openTestBrowser } from './scripts/browser-test-support.mjs';
 import { samplePrintPdf } from './scripts/print-test-fixtures.mjs';
+import installDbfSamples from './ui/tools/dbfstudio/samples.js';
 
 const root = path.resolve('ui');
 const base = 'http://dbx-plugin.localhost/com.cctoolbox.jsongrid/';
@@ -13,6 +14,9 @@ try {
   const page = await browser.newPage();
   await page.setViewport({ width: 1500, height: 950 });
   const errors = [], violations = [], saved = [], queries = [], copied = [];
+  const dbfRuntime = {};
+  installDbfSamples(dbfRuntime);
+  const fixture = dbfRuntime.DBF_SAMPLES['req.dbf'].b64;
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => {
     if (message.text().includes('Content Security Policy')) violations.push(message.text());
@@ -51,19 +55,25 @@ try {
     source = source.replace(tag, () => '<script>' + script.replace(/<\/script/gi, '<\\/script') + '</script>');
   }
   source = source.replace('src="js/app.js"', 'src="' + base + 'js/app.js"');
-  const sdk = '<script>const prefs=new Map();window.dbxPlugin={ready:Promise.resolve(),' +
-    'capabilities:{storage:true,connectionsApi:true,dataApi:true},' +
+  const sdk = '<script>const prefs=new Map();let connectionListener, saving;window.dbxPlugin={ready:Promise.resolve(),' +
+    'capabilities:{storage:true,connectionsApi:true,dataApi:true,fileTransfer:{beginSave:true}},' +
     'storage:{get:key=>Promise.resolve(prefs.get(key)??null),set:(key,value)=>Promise.resolve(prefs.set(key,value)),delete:key=>Promise.resolve(prefs.delete(key))},' +
     'getConnections:()=>Promise.resolve([{id:"c1",name:"Test",dialect:"postgres",connected:true}]),queryData:request=>testQuery(request),' +
     'saveFile:(info,bytes)=>testSave(info,Array.from(bytes)),copy:text=>testCopy(text),workbench:{onClose:()=>{}},' +
-    'invoke:async (m)=>m.endsWith("/open")?{id:"1"}:m.endsWith("/execute")?{length:4}:m.endsWith("/read")?{data:"bnVsbA==",length:4}:null};</script>';
+    'fileTransfer:{beginSave:async opts=>{saving={opts,bytes:[]};return {handleId:"file",chunkBytes:1024};},' +
+    'write:async(_id,_offset,b64)=>{saving.bytes.push(...Array.from(atob(b64),c=>c.charCodeAt(0)));},finish:async()=>testSave(saving.opts,saving.bytes)},' +
+    'onContext:listener=>{connectionListener=listener;},' +
+    'invoke:async (m)=>m==="dbf/info"?{source:"file",path:"req.dbf",encoding:"auto",allowWrite:false,tables:[{name:"req.dbf",size:' + Buffer.from(fixture, 'base64').length + '}]}:' +
+    'm==="dbf/read"?{dataBase64:"' + fixture + '",eof:true}:' +
+    'm.endsWith("/open")?{id:"1"}:m.endsWith("/execute")?{length:4}:m.endsWith("/read")?{data:"bnVsbA==",length:4}:null};' +
+    'window.emitTestContext=value=>connectionListener(value);</script>';
   source = source.replace('<head>', () => '<head><base href="' + base + '"><meta http-equiv="Content-Security-Policy" content="' + policy + '">' + sdk);
   await page.setContent('<iframe sandbox="allow-scripts" style="width:1480px;height:920px"></iframe>');
   await page.$eval('iframe', (frame, html) => { frame.srcdoc = html; }, source);
   const frame = await (await page.$('iframe')).contentFrame();
   await frame.waitForSelector('.side-item[data-tool=xml]');
   const show = id => frame.click('[data-tool="' + id + '"]');
-  assert.equal(await frame.$$eval('.side-item', items => items.length), 14);
+  assert.equal(await frame.$$eval('.side-item', items => items.length), 15);
   await frame.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', {
     code: 'KeyK', key: 'K', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true,
   })));
@@ -87,6 +97,44 @@ try {
   await frame.waitForFunction(() => document.querySelector('#csv-table tr.row')?.textContent.includes('独有终点'));
   assert.equal(await frame.$eval('#csv-table .row .rownum', el => el.textContent), '241');
   console.log('PASS sidebar shortcut, keyboard search, whole-file CSV search and paging');
+
+  await show('dbfstudio');
+  const dbf = '#tool-dbfstudio .dbf-studio-host >>> ';
+  await frame.waitForSelector(dbf + '.stage.is-ready');
+  assert.equal(await frame.$eval(dbf + '.app', node => getComputedStyle(node).display), 'grid');
+  await frame.click(dbf + '#sampleRow button');
+  await frame.waitForSelector(dbf + '#gridBody tr[data-row]');
+  assert.match(await frame.$eval(dbf + '#gridHead', node => node.textContent), /SBBH/);
+  await show('json');
+  assert.equal(await frame.$eval('#tool-dbfstudio', node => node.hidden), true);
+  await show('dbfstudio');
+  assert.match(await frame.$eval(dbf + '#fileName', node => node.textContent), /S68.DBF/);
+  await frame.evaluate(() => window.emitTestContext({
+    connectionId: 'other', providerId: 'different-provider', connectionType: 'different-provider',
+  }));
+  assert.match(await frame.$eval(dbf + '#fileName', node => node.textContent), /S68.DBF/);
+  await show('json');
+  await frame.evaluate(() => window.emitTestContext({
+    connectionId: 'dbf-1', providerId: 'com.cctoolbox.jsongrid.dbf', connectionType: 'cc-dbf',
+  }));
+  await frame.waitForFunction(() => document.querySelector('.dbf-studio-host')?.shadowRoot
+    .querySelector('#fileName')?.textContent === 'req.dbf');
+  assert.equal(await frame.$eval('#tool-dbfstudio', node => node.hidden), false);
+  await frame.click(dbf + '#gridBody tr[data-row] td[data-col="0"]');
+  await page.keyboard.press('F2');
+  await frame.waitForSelector(dbf + 'td.editing input');
+  await page.keyboard.type('NEW');
+  await page.keyboard.press('Enter');
+  assert.equal(await frame.$eval(dbf + '#gridBody tr[data-row] td[data-col="0"]', node => node.textContent), 'NEW');
+  await frame.click(dbf + '#saveBtn');
+  await frame.waitForFunction(() => document.querySelector('.dbf-studio-host').shadowRoot
+    .querySelector('#toasts').textContent.includes('已保存 req.dbf'));
+  const dbfFile = saved.find(file => file.name === 'req.dbf');
+  assert.equal(dbfFile.data.readUInt32LE(4), 1);
+  assert.equal(dbfFile.data.toString('ascii', dbfFile.data.readUInt16LE(8) + 1, dbfFile.data.readUInt16LE(8) + 4), 'NEW');
+  assert.ok(dbfFile.data.length > 512);
+  saved.splice(saved.indexOf(dbfFile), 1);
+  console.log('PASS DBF shadow styles, offline sample, tool state, connection context and Save As');
 
   await show('jsondiff');
   await frame.evaluate(() => {

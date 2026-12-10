@@ -24,6 +24,7 @@ function collect(relative) {
   }
 }
 collect('manifest.json');
+collect('LICENSE');
 collect('assets');
 collect('ui');
 collect('bin');

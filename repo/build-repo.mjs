@@ -89,6 +89,7 @@ if (hasBackend) {
 }
 
 // 2. 计算 checksums.json 并签名
+files.set('LICENSE', fs.readFileSync(path.join(pluginRoot, 'LICENSE')));
 const sortedNames = [...files.keys()].sort();
 const checksumMap = {};
 for (const name of sortedNames) checksumMap[name] = crypto.createHash('sha256').update(files.get(name)).digest('hex');
@@ -139,6 +140,7 @@ const catalog = {
       name: manifest.name,
       description: manifest.description,
       publisher: manifest.publisher,
+      license: 'Apache-2.0',
       icon: baseUrl + '/plugins/' + pluginId + '/' + version + '/plugin.svg',
       tags: ['json', 'grid', 'workbench', 'cctoolbox'],
       permissions: manifest.permissions,

@@ -6,7 +6,7 @@
     "name": "CC 工具箱自托管仓库",
     "homepage": "https://fangmingzhao69-glitch.github.io/dbx-cc-toolbox/catalog/index.json"
   },
-  "generatedAt": "2026-12-10T06:49:22.156Z",
+  "generatedAt": "2026-12-10T13:04:21.231Z",
   "plugins": [
     {
       "id": "com.cctoolbox.jsongrid",
@@ -14,7 +14,7 @@
       "description": "在 DBX 工作台里直接解析 JSON：树形/表格视图、嵌套展开、格式化、高级筛选、导出。",
       "publisher": "cctoolbox",
       "license": "Apache-2.0",
-      "icon": "https://fangmingzhao69-glitch.github.io/dbx-cc-toolbox/plugins/com.cctoolbox.jsongrid/0.2.12/plugin.svg",
+      "icon": "https://fangmingzhao69-glitch.github.io/dbx-cc-toolbox/plugins/com.cctoolbox.jsongrid/0.2.13/plugin.svg",
       "tags": [
         "json",
         "grid",
@@ -28,20 +28,20 @@
         "host.filesystem",
         "host.clipboard:read"
       ],
-      "source": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/tree/v0.2.12",
-      "latestVersion": "0.2.12",
+      "source": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/tree/v0.2.13",
+      "latestVersion": "0.2.13",
       "versions": [
         {
-          "version": "0.2.12",
-          "releasedAt": "2026-12-10T06:49:22.156Z",
-          "releaseNotes": "# CC 工具箱 0.2.12\n\n- 「数据解析」新增「JSON 网格编辑」。内置可编辑的网格、树形和源码视图，支持增删节点、键名修改、撤销重做、JSONPath、搜索、列筛选和子树导出。\n- 原 JSON 解析页的「网格编辑」按钮可把当前页签的文本传给新面板。编辑完成后可用「送到 JSON 解析」在新页签查看结果。\n- 新面板的「粘贴」按钮在用户点击时读取剪贴板，键盘粘贴仍可使用。工作台在本地处理 JSON，草稿恢复可在菜单中启用。",
+          "version": "0.2.13",
+          "releasedAt": "2026-12-10T13:04:21.231Z",
+          "releaseNotes": "# CC 工具箱 0.2.13\n\n- 「数据处理 → 数据格式转换」合入 IceFoxs Data Converter 的 17 个页面，包括 13 种文本格式互转、可编辑 CSV、Excel 转 JSON、表格 SQL 分析、JSONPath／jq、JSON Schema、图表、二维码、时间、字节与 URL 工具。\n- 数据格式转换、票据与证件排版、DBF 工作台和 JSON 网格编辑使用工具箱的浅色、深色配色与控件规范。票据纸张和导出图表使用各自的内容色彩。\n- 数据转换和分析在本地运行，使用当前插件的剪贴板、文件与设置接口。",
           "artifacts": [
             {
               "target": "windows-x64",
-              "url": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/releases/download/repo-v0.2.12/com.cctoolbox.jsongrid-0.2.12-windows-x64.signed.dbxp",
-              "sha256": "7e21f92b8704800033b66696232b34de528ae18e103d42584eb943d062634922",
+              "url": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/releases/download/repo-v0.2.13/com.cctoolbox.jsongrid-0.2.13-windows-x64.signed.dbxp",
+              "sha256": "cca0cd4618e40f506944823581901d23fe2370fa81cee2d4da52e7a5ce1fb472",
               "signingKeyId": "cctoolbox-local-2026",
-              "size": 40650815
+              "size": 42055515
             }
           ]
         }

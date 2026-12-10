@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { openTestBrowser } from './scripts/browser-test-support.mjs';
+import { samplePrintPdf } from './scripts/print-test-fixtures.mjs';
 
 const root = path.resolve('ui');
 const base = 'http://dbx-plugin.localhost/com.cctoolbox.jsongrid/';
@@ -62,7 +63,7 @@ try {
   const frame = await (await page.$('iframe')).contentFrame();
   await frame.waitForSelector('.side-item[data-tool=xml]');
   const show = id => frame.click('[data-tool="' + id + '"]');
-  assert.equal(await frame.$$eval('.side-item', items => items.length), 13);
+  assert.equal(await frame.$$eval('.side-item', items => items.length), 14);
   await frame.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', {
     code: 'KeyK', key: 'K', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true,
   })));
@@ -253,6 +254,48 @@ try {
   await frame.click('.home-link[data-goto=json]');
   assert.equal(await frame.$eval('#tool-json', el => el.hidden), false);
   console.log('PASS offline checks report wholly invalid columns and home uses DBX and registry navigation');
+
+  await show('printtools');
+  await frame.waitForSelector('.cc-print-tools .app-main');
+  assert.equal(await frame.$$eval('.cc-print-tools .tab-item', tabs => tabs.map(tab => tab.textContent.trim()).join(',')), '发票,车票,证件');
+  await frame.evaluate(encoded => {
+    const input = document.querySelector('.cc-print-tools input[type=file]');
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([Uint8Array.from(atob(encoded), char => char.charCodeAt(0))], 'sample.pdf', { type: 'application/pdf' }));
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change'));
+  }, samplePrintPdf().toString('base64'));
+  await frame.waitForFunction(() => document.querySelector('.cc-print-tools .app-footer .status-info')?.textContent.includes('2 张'));
+  await frame.click('.cc-print-tools .app-footer .lp-btn-outline-blue');
+  await frame.waitForFunction(() => document.querySelector('.cc-print-tools .el-message')?.textContent.includes('已导出'));
+  assert.equal(saved.at(-1).data.subarray(0, 5).toString(), '%PDF-');
+  assert.ok(saved.at(-1).fileName.endsWith('.pdf'));
+  await frame.click('.cc-print-tools .tab-item:nth-child(2)');
+  assert.match(await frame.$eval('.cc-print-tools .status-info', el => el.textContent), /0 张/);
+  await frame.click('.cc-print-tools .tab-item:nth-child(3)');
+  await frame.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 160;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#1a389c';
+    ctx.fillRect(0, 0, 320, 160);
+    const image = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([image], 'sample-card.png', { type: 'image/png' }));
+    const input = document.querySelector('.cc-print-tools input[type=file]');
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change'));
+  });
+  await frame.waitForSelector('.cc-print-tools .pe-confirm');
+  await frame.click('.cc-print-tools .pe-confirm');
+  await frame.waitForSelector('.cc-print-tools .tag-edited');
+  await show('json');
+  assert.equal(await frame.$eval('#tool-printtools', el => el.hidden), true);
+  await show('printtools');
+  await frame.click('.cc-print-tools .tab-item:nth-child(1)');
+  assert.match(await frame.$eval('.cc-print-tools .status-info', el => el.textContent), /2 张/);
+  console.log('PASS merged print workspace renders local PDF, exports PDF, isolates categories and corrects card images');
 
   const lifecycle = await frame.evaluate(async assetBase => {
     const { createToolShell } = await import(assetBase + 'js/registry.js');

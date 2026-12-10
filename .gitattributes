@@ -1,0 +1,3 @@
+ui/tools/printtools/bundle/** linguist-generated=true
+# pdf-lib embeds mandatory trailing spaces in cross-reference table records.
+ui/tools/printtools/bundle/print-tools.js -whitespace

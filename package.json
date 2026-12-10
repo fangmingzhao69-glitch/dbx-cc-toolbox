@@ -5,6 +5,7 @@
   "scripts": {
     "test": "node test-grid.mjs && node test-json-core.mjs && node test-xml.mjs && node test-escape.mjs && node test-tool-correctness.mjs",
     "test:ui": "node test-ui.mjs",
+    "build:print-tools": "npm --prefix vendor/print-tools run build",
     "test:route-b": "node test-route-b.mjs",
     "test:json:sidecar": "dotnet build sidecar/InvoiceSidecarNoWf -c Release && node test-json-sidecar.mjs",
     "test:json:host": "dotnet build sidecar/InvoiceSidecarNoWf -c Release && node test-json-host.mjs"

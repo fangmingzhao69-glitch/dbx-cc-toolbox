@@ -302,6 +302,9 @@ body.resizing { cursor: col-resize; user-select: none; }
 .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .tool-pane { display: none; flex: 1; min-height: 0; flex-direction: column; }
 .tool-pane.active { display: flex; }
+.cc-print-tools, .cc-print-tools-app { min-width: 0; min-height: 0; flex: 1; }
+.cc-print-tools { isolation: isolate; display: flex; flex-direction: column; }
+.cc-print-tools-app { overflow: hidden; }
 .tool-head {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: 0 0 auto;
   height: 36px; padding: 0 10px; background: var(--surface-alt);

@@ -9,6 +9,7 @@ import mountQuickSheet from '../tools/quicksheet/index.js';
 import mountValidation from '../tools/validation/index.js';
 import mountDrawboard from '../tools/drawboard/index.js';
 import mountInvoice from '../tools/invoice/index.js';
+import mountPrintTools from '../tools/printtools/index.js';
 import mountSettings from '../tools/settings/index.js';
 
 export const toolGroups = [
@@ -31,6 +32,7 @@ export const toolGroups = [
   { label: '辅助工具', tools: [
     { id: 'drawboard', title: '在线绘图工具', mount: mountDrawboard },
     { id: 'invoice', title: '发票打印操作', mount: mountInvoice },
+    { id: 'printtools', title: '票据与证件排版', mount: mountPrintTools },
   ] },
   { label: '系统', tools: [{ id: 'settings', title: '系统参数配置', mount: mountSettings }] },
 ];

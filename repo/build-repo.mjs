@@ -90,6 +90,9 @@ if (hasBackend) {
 
 // 2. 计算 checksums.json 并签名
 files.set('LICENSE', fs.readFileSync(path.join(pluginRoot, 'LICENSE')));
+for (const file of ['json-workbench.js', 'LICENSE', 'third-party-notices.txt']) {
+  if (!files.has('ui/tools/jsonworkbench/bundle/' + file)) throw new Error('JSON 网格资源不完整，请先运行 npm run build:json-workbench');
+}
 const sortedNames = [...files.keys()].sort();
 const checksumMap = {};
 for (const name of sortedNames) checksumMap[name] = crypto.createHash('sha256').update(files.get(name)).digest('hex');

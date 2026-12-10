@@ -302,6 +302,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .tool-pane { display: none; flex: 1; min-height: 0; flex-direction: column; }
 .tool-pane.active { display: flex; }
+.cc-json-workbench { display: flex; flex: 1; min-height: 0; min-width: 0; }
 @media print {
   .print-dbf-studio .app,
   .print-dbf-studio .workspace,

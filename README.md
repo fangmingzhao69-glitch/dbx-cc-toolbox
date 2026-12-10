@@ -2,7 +2,7 @@
 
 在 DBX 工作台里直接解析、浏览 JSON——不需要启动外部程序。
 
-当前自托管仓库版本为 **0.2.11（Windows x64）**。在 DBX 插件中心刷新 cctoolbox.local 后可更新。详见 [0.2.11 更新说明](docs/release-0.2.11.md)。
+当前自托管仓库版本为 **0.2.12（Windows x64）**。「数据解析」新增 JSON 网格编辑。在 DBX 插件中心刷新 cctoolbox.local 后可更新。详见 [0.2.12 更新说明](docs/release-0.2.12.md)。
 
 ![screenshot](docs/screenshot.png)
 

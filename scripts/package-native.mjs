@@ -28,6 +28,9 @@ collect('LICENSE');
 collect('assets');
 collect('ui');
 collect('bin');
+for (const file of ['json-workbench.js', 'LICENSE', 'third-party-notices.txt']) {
+  if (!files.has('ui/tools/jsonworkbench/bundle/' + file)) throw new Error('JSON 网格资源不完整，请先运行 npm run build:json-workbench');
+}
 if (!files.has('bin/win-x64/cc-dbf-sidecar.exe')) throw new Error('缺少 DBF 侧车，请先运行 node scripts/build-dbf-sidecar.mjs');
 if (!files.size) throw new Error('没有收集到插件文件');
 

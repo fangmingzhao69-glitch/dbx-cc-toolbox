@@ -825,7 +825,15 @@ function extractJsonFromContext(context) {
     sidebar: document.getElementById('sidebar'), main: document.querySelector('.main'),
     title: document.getElementById('tool-title'), actions: document.getElementById('actions'),
     context: { toast, settings: hostAdapter, preferences, bridge: hostAdapter.bridge,
-      host: createToolHost(hostAdapter.bridge), saveFile: hostAdapter.saveFile },
+      host: createToolHost(hostAdapter.bridge), saveFile: hostAdapter.saveFile,
+      openJsonInParser({ text, name }) {
+        if (text.length > MAX_TEXT) { toast('JSON 文本超过解析页签的大小上限', 'error'); return; }
+        if (addTab(text, String(name || '网格编辑结果').slice(0, 30))) shell.receive('json');
+      },
+    },
+  });
+  document.getElementById('open-json-grid').addEventListener('click', () => {
+    shell.receive('jsonworkbench', { name: currentTab()?.title || 'JSON', text: editor.value });
   });
   const close = async () => {
     saveActiveState();

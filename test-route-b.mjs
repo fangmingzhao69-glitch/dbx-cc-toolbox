@@ -56,12 +56,12 @@ try {
   }
   source = source.replace('src="js/app.js"', 'src="' + base + 'js/app.js"');
   const sdk = '<script>const prefs=new Map();let connectionListener, saving;window.dbxPlugin={ready:Promise.resolve(),' +
-    'capabilities:{storage:true,connectionsApi:true,dataApi:true,fileTransfer:{beginSave:true}},' +
+    'locale:"zh-CN",capabilities:{storage:true,connectionsApi:true,dataApi:true,clipboardRead:true,clipboardWrite:true,fileTransfer:{beginSave:true}},' +
     'storage:{get:key=>Promise.resolve(prefs.get(key)??null),set:(key,value)=>Promise.resolve(prefs.set(key,value)),delete:key=>Promise.resolve(prefs.delete(key))},' +
     'getConnections:()=>Promise.resolve([{id:"c1",name:"Test",dialect:"postgres",connected:true}]),queryData:request=>testQuery(request),' +
-    'saveFile:(info,bytes)=>testSave(info,Array.from(bytes)),copy:text=>testCopy(text),workbench:{onClose:()=>{}},' +
+    'saveFile:(info,bytes)=>testSave(info,Array.from(bytes)),copy:text=>testCopy(text),clipboard:{readText:async()=>JSON.stringify({clipboardValue:true})},workbench:{onClose:()=>{}},' +
     'fileTransfer:{beginSave:async opts=>{saving={opts,bytes:[]};return {handleId:"file",chunkBytes:1024};},' +
-    'write:async(_id,_offset,b64)=>{saving.bytes.push(...Array.from(atob(b64),c=>c.charCodeAt(0)));},finish:async()=>testSave(saving.opts,saving.bytes)},' +
+    'write:async(_id,offset,data)=>{const bytes=typeof data==="string"?Array.from(atob(data), c=>c.charCodeAt(0)):Array.from(data);saving.bytes.push(...bytes);return {written:bytes.length,nextOffset:offset+bytes.length};},finish:async()=>testSave(saving.opts,saving.bytes)},' +
     'onContext:listener=>{connectionListener=listener;},' +
     'invoke:async (m)=>m==="dbf/info"?{source:"file",path:"req.dbf",encoding:"auto",allowWrite:false,tables:[{name:"req.dbf",size:' + Buffer.from(fixture, 'base64').length + '}]}:' +
     'm==="dbf/read"?{dataBase64:"' + fixture + '",eof:true}:' +
@@ -73,7 +73,7 @@ try {
   const frame = await (await page.$('iframe')).contentFrame();
   await frame.waitForSelector('.side-item[data-tool=xml]');
   const show = id => frame.click('[data-tool="' + id + '"]');
-  assert.equal(await frame.$$eval('.side-item', items => items.length), 15);
+  assert.equal(await frame.$$eval('.side-item', items => items.length), 16);
   await frame.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', {
     code: 'KeyK', key: 'K', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true,
   })));
@@ -203,6 +203,73 @@ try {
   assert.equal(await frame.$eval(dbf + '.detail', panel => getComputedStyle(panel).display), 'none');
   await page.$eval('iframe', iframe => { iframe.style.width = '1480px'; });
   console.log('PASS DBF offline samples, editing, Save As, same-ID connection refresh, all rows, hidden columns and local table switch');
+
+  // Exercise the actual CodeMirror and nested grid in the DBX-style sandbox.
+  await show('json');
+  const sourceJson = '{"a.b":[{"name":"Before","id":9007199254740993}],"missing":null}';
+  await frame.$eval('#editor', (editor, text) => {
+    editor.value = text;
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+  }, sourceJson);
+  const tabCount = await frame.$$eval('#tabs .tab', tabs => tabs.length);
+  await frame.click('#open-json-grid');
+  const jsonGrid = '#tool-jsonworkbench .cc-json-workbench-surface >>> ';
+  await frame.waitForFunction(text => document.querySelector('.cc-json-workbench-surface')?.shadowRoot
+    ?.querySelector('.cm-content')?.textContent === text, {}, sourceJson);
+  await frame.waitForSelector(jsonGrid + '[data-grid-path=\'["a.b"]\']');
+  const before = await frame.evaluateHandle(() => {
+    const root = document.querySelector('.cc-json-workbench-surface').shadowRoot;
+    return [...root.querySelectorAll('.jg-value')].find(element => element.textContent === '"Before"');
+  });
+  await before.asElement().focus();
+  await page.keyboard.press('F2');
+  await before.dispose();
+  await frame.waitForSelector(jsonGrid + '.jg-inline-editor input');
+  await frame.$eval(jsonGrid + '.jg-inline-editor input', input => input.select());
+  await page.keyboard.type('After');
+  await page.keyboard.press('Enter');
+  const edited = await frame.$eval(jsonGrid + '.cm-content', node => node.textContent);
+  assert.match(edited, /After/);
+  assert.match(edited, /9007199254740993/);
+  await frame.click(jsonGrid + 'button[aria-label="撤销"]');
+  assert.match(await frame.$eval(jsonGrid + '.cm-content', node => node.textContent), /Before/);
+  await frame.click(jsonGrid + 'button[aria-label="重做"]');
+  await frame.click(jsonGrid + '#tree-tab');
+  const search = await frame.waitForSelector(jsonGrid + 'input[aria-label="搜索键和值…"]');
+  await search.type('After');
+  await frame.waitForFunction(() => document.querySelector('.cc-json-workbench-surface').shadowRoot
+    .querySelector('.selection-bar code').textContent === '$["a.b"][0].name');
+  await frame.click(jsonGrid + 'button[aria-label="复制 JSONPath"]');
+  assert.equal(copied.pop(), '$["a.b"][0].name');
+  await frame.click(jsonGrid + '.file-actions .primary-button');
+  await frame.waitForFunction(() => document.querySelector('.cc-json-workbench-surface').shadowRoot
+    .querySelector('.toast')?.textContent.includes('已导出'));
+  assert.match(saved.pop().data.toString(), /9007199254740993/);
+  await frame.evaluate(() => {
+    const root = document.querySelector('.cc-json-workbench-surface').shadowRoot;
+    [...root.querySelectorAll('button')].find(button => button.textContent.trim() === '送到 JSON 解析').click();
+  });
+  assert.equal(await frame.$$eval('#tabs .tab', tabs => tabs.length), tabCount + 1);
+  assert.match(await frame.$eval('#editor', editor => editor.value), /After/);
+  assert.equal(await frame.$eval('#tool-jsonworkbench', panel => panel.hidden), true);
+  await show('jsonworkbench');
+  assert.match(await frame.$eval(jsonGrid + '.cm-content', node => node.textContent), /After/);
+  assert.equal(await frame.evaluate(() => document.documentElement.dataset.appearance), undefined);
+  await frame.evaluate(() => {
+    const root = document.querySelector('.cc-json-workbench-surface').shadowRoot;
+    [...root.querySelectorAll('.file-actions button')].find(button => button.textContent.trim() === '粘贴').click();
+  });
+  await frame.waitForFunction(() => document.querySelector('.cc-json-workbench-surface').shadowRoot
+    .querySelector('.cm-content').textContent.includes('clipboardValue'));
+  await page.$eval('iframe', iframe => { iframe.style.width = '800px'; });
+  const narrow = await frame.$eval(jsonGrid + '.workbench', pane => {
+    const handle = pane.querySelector('.resize-handle');
+    return { columns: getComputedStyle(pane).gridTemplateColumns, cursor: getComputedStyle(handle).cursor };
+  });
+  assert.equal(narrow.columns.trim().split(/\s+/).length, 1);
+  assert.equal(narrow.cursor, 'row-resize');
+  await page.$eval('iframe', iframe => { iframe.style.width = '1480px'; });
+  console.log('PASS JSON workbench lossless edit, undo/redo, tree search and JSONPath, host paste/save and round-trip to classic tabs');
 
   await show('jsondiff');
   await frame.evaluate(() => {

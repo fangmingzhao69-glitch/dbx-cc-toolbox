@@ -11,11 +11,13 @@ import mountDrawboard from '../tools/drawboard/index.js';
 import mountInvoice from '../tools/invoice/index.js';
 import mountPrintTools from '../tools/printtools/index.js';
 import mountDbfStudio from '../tools/dbfstudio/index.js';
+import mountJsonEditor from '../tools/jsonworkbench/index.js';
 import mountSettings from '../tools/settings/index.js';
 
 export const toolGroups = [
   { label: '数据解析', tools: [
     { id: 'json', title: 'JSON 数据解析', actions: true },
+    { id: 'jsonworkbench', title: 'JSON 网格编辑', mount: mountJsonEditor },
     { id: 'xml', title: 'XML 数据解析', mount: mountXml },
     { id: 'csvviewer', title: 'CSV 文件预览', mount: mountCsvViewer },
     { id: 'dbfstudio', title: 'DBF 文件工作台', mount: mountDbfStudio },

@@ -6,7 +6,7 @@
     "name": "CC 工具箱自托管仓库",
     "homepage": "https://fangmingzhao69-glitch.github.io/dbx-cc-toolbox/catalog/index.json"
   },
-  "generatedAt": "2026-12-10T03:52:43.796Z",
+  "generatedAt": "2026-12-10T06:34:00.525Z",
   "plugins": [
     {
       "id": "com.cctoolbox.jsongrid",
@@ -14,7 +14,7 @@
       "description": "在 DBX 工作台里直接解析 JSON：树形/表格视图、嵌套展开、格式化、高级筛选、导出。",
       "publisher": "cctoolbox",
       "license": "Apache-2.0",
-      "icon": "https://fangmingzhao69-glitch.github.io/dbx-cc-toolbox/plugins/com.cctoolbox.jsongrid/0.2.10/plugin.svg",
+      "icon": "https://fangmingzhao69-glitch.github.io/dbx-cc-toolbox/plugins/com.cctoolbox.jsongrid/0.2.11/plugin.svg",
       "tags": [
         "json",
         "grid",
@@ -27,20 +27,20 @@
         "host.data:read",
         "host.filesystem"
       ],
-      "source": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/tree/v0.2.10",
-      "latestVersion": "0.2.10",
+      "source": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/tree/v0.2.11",
+      "latestVersion": "0.2.11",
       "versions": [
         {
-          "version": "0.2.10",
-          "releasedAt": "2026-12-10T03:52:43.797Z",
-          "releaseNotes": "# CC 工具箱 0.2.10\n\n- DBX 插件详情显示 CC 工具箱的 Apache-2.0 许可证。\n- 安装包附带项目的 Apache-2.0 许可证全文，以及 DBF Studio、Print Tools 等组件的许可证声明。",
+          "version": "0.2.11",
+          "releasedAt": "2026-12-10T06:34:00.525Z",
+          "releaseNotes": "# CC 工具箱 0.2.11\n\n- DBF 导出正确映射可见列，「全部记录」忽略当前筛选，所有格式遵循「包含已删除记录」选项。\n- DBF 写回校验字符可表示性、连接路径和原文件版本。Big5、Shift-JIS、EUC-KR 等编码可读取或导出为 UTF-8。使用 UTF-8、GBK 或 Windows-1252 可写回可表示的文本。\n- DBF Studio 同步 0.3.9 的本地多表切换、重连刷新、全文搜索、搜索选项、字号和索引提示，以及 VFP 字段、备注指针和 CSV 兼容修复。\n- 票据与证件排版的黑白设置会作用于保存的 PDF。「打印用 PDF」按指定份数生成完整页组。「另存 PDF」保存一套。\n- 票据单文件导入上限提高至 128 MiB，单 PDF 最多 120 页。较长 PDF 与超大图片按尺寸调整渲染分辨率，保留排版物理尺寸。",
           "artifacts": [
             {
               "target": "windows-x64",
-              "url": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/releases/download/repo-v0.2.10/com.cctoolbox.jsongrid-0.2.10-windows-x64.signed.dbxp",
-              "sha256": "31e421a3a34c7185b047988960ba36975f95d2b2b6416515d84ae2b27c05d551",
+              "url": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/releases/download/repo-v0.2.11/com.cctoolbox.jsongrid-0.2.11-windows-x64.signed.dbxp",
+              "sha256": "4b5a3897d34e64b79864a5915e98b16e89094eb2a9578c3a3a0ddad765d4c0db",
               "signingKeyId": "cctoolbox-local-2026",
-              "size": 40369503
+              "size": 40382259
             }
           ]
         }

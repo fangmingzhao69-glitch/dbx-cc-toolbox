@@ -60,7 +60,7 @@ try {
     'storage:{get:key=>Promise.resolve(prefs.get(key)??null),set:(key,value)=>Promise.resolve(prefs.set(key,value)),delete:key=>Promise.resolve(prefs.delete(key))},' +
     'getConnections:()=>Promise.resolve([{id:"c1",name:"Test",dialect:"postgres",connected:true}]),queryData:request=>testQuery(request),' +
     'saveFile:(info,bytes)=>testSave(info,Array.from(bytes)),copy:text=>testCopy(text),clipboard:{readText:async()=>JSON.stringify({clipboardValue:true})},workbench:{onClose:()=>{}},' +
-    'fileTransfer:{beginSave:async opts=>{saving={opts,bytes:[]};return {handleId:"file",chunkBytes:1024};},' +
+    'fileTransfer:{beginSave:async opts=>{saving={opts,bytes:[]};return {handleId:"file",chunkBytes:1024};},cancel:async()=>{},' +
     'write:async(_id,offset,data)=>{const bytes=typeof data==="string"?Array.from(atob(data), c=>c.charCodeAt(0)):Array.from(data);saving.bytes.push(...bytes);return {written:bytes.length,nextOffset:offset+bytes.length};},finish:async()=>testSave(saving.opts,saving.bytes)},' +
     'onContext:listener=>{connectionListener=listener;},' +
     'invoke:async (m)=>m==="dbf/info"?{source:"file",path:"req.dbf",encoding:"auto",allowWrite:false,tables:[{name:"req.dbf",size:' + Buffer.from(fixture, 'base64').length + '}]}:' +
@@ -73,7 +73,7 @@ try {
   const frame = await (await page.$('iframe')).contentFrame();
   await frame.waitForSelector('.side-item[data-tool=xml]');
   const show = id => frame.click('[data-tool="' + id + '"]');
-  assert.equal(await frame.$$eval('.side-item', items => items.length), 16);
+  assert.equal(await frame.$$eval('.side-item', items => items.length), 17);
   await frame.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', {
     code: 'KeyK', key: 'K', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true,
   })));
@@ -530,6 +530,73 @@ try {
   await frame.waitForFunction(() => document.querySelector('.cc-print-tools .status-info')?.textContent.includes('65 张'));
   assert.equal(await frame.$$eval('.cc-print-tools .page-canvas', canvases => canvases.filter(canvas => canvas.width > 1).length), 1);
   console.log('PASS black-and-white saved PDF, two complete copies, 61-page import and lazy preview');
+
+  await show('dataconvert');
+  const converterFrame = await frame.waitForSelector('.cc-dataconvert-frame');
+  const converter = await converterFrame.contentFrame();
+  await converter.waitForFunction(() => window.dbxPlugin?.capabilities?.storage && document.querySelector('#inputText + .CodeMirror')?.CodeMirror);
+  await converter.evaluate(() => {
+    enterConvertPair(null, 'json', 'yaml');
+    inputEditor.setValue('{"team":"CC","count":3}');
+    document.querySelector('#convertBtn').click();
+  });
+  await converter.waitForFunction(() => outputEditor.getValue().includes('team: CC'));
+  assert.match(await converter.evaluate(() => outputEditor.getValue()), /count: 3/);
+  await converter.click('#copyBtn');
+  for (let retry = 0; !copied.at(-1)?.includes('team: CC') && retry < 40; retry++) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  assert.match(copied.at(-1), /team: CC/);
+  const pages = await converter.$$eval('#navLinks > a', items => items.map(item => item.id));
+  for (const id of ['navCsv','navDataSql','navQuery','navTime','navBytes','navQr','navChart','navUrl','navJson']) {
+    assert.ok(pages.includes(id) || await converter.$('#' + id), id);
+  }
+  await converter.evaluate(() => {
+    document.querySelector('#navCsv').click();
+    csvSrcEditor.setValue('name,count\nalpha,3\nbeta,5');
+    document.querySelector('#csvParse').click();
+  });
+  await converter.waitForFunction(() => document.querySelector('#csvGridWrap').textContent.includes('beta'));
+  await converter.evaluate(() => document.querySelector('#navChart').click());
+  await converter.click('#chartSample');
+  await converter.waitForFunction(() => !!chartResult && !!document.querySelector('#chartCanvas canvas, #chartCanvas svg'));
+  const beforeChartExport = saved.length;
+  await converter.click('#chartExportSvg');
+  for (let retry = 0; saved.length === beforeChartExport && retry < 60; retry++) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  assert.equal(saved.length, beforeChartExport + 1);
+  assert.match(saved.at(-1).data.toString('utf8'), /<svg\b/);
+  await converter.evaluate(() => document.querySelector('#navQr').click());
+  await converter.evaluate(() => {
+    const input = document.querySelector('#qrInput');
+    if (input.nextElementSibling?.CodeMirror) input.nextElementSibling.CodeMirror.setValue('CC converter smoke');
+    else { input.value = 'CC converter smoke'; input.dispatchEvent(new Event('input', { bubbles: true })); }
+    document.querySelector('#qrGenBtn').click();
+  });
+  await converter.waitForFunction(() => !!document.querySelector('#qrWorkspace .qr-card-media svg'));
+  await frame.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+  await converter.waitForFunction(() => document.documentElement.dataset.dbxTheme === 'dark');
+  const convertPalette = await converter.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-background').trim());
+  assert.equal(convertPalette, '#0f1f14');
+  await frame.waitForFunction(() => {
+    const dbf = document.querySelector('.dbf-studio-host').shadowRoot.querySelector('.stage');
+    const json = document.querySelector('.cc-json-workbench-surface');
+    return dbf.dataset.dbxTheme === 'dark' && json.dataset.appearance === 'dark';
+  });
+  const palette = await frame.evaluate(() => {
+    const dbf = document.querySelector('.dbf-studio-host').shadowRoot.querySelector('.stage');
+    const json = document.querySelector('.cc-json-workbench-surface');
+    const print = document.querySelector('.cc-print-tools');
+    return [getComputedStyle(dbf).getPropertyValue('--bg').trim(),
+      getComputedStyle(json).getPropertyValue('--jg-bg').trim(),
+      getComputedStyle(print).getPropertyValue('--app-bg').trim(),
+      getComputedStyle(print).getPropertyValue('--paper-a4').trim()];
+  });
+  assert.deepEqual(palette, ['#0f1f14', '#0f1f14', '#0f1f14', '#fff']);
+  await frame.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+  await converter.waitForFunction(() => document.documentElement.dataset.dbxTheme === 'light');
+  console.log('PASS Data Converter sandbox, JSON/YAML, clipboard, offline chart and QR, and shared light/dark themes');
 
   const lifecycle = await frame.evaluate(async assetBase => {
     const { createToolShell } = await import(assetBase + 'js/registry.js');

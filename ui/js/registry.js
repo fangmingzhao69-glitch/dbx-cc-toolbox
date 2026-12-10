@@ -12,6 +12,7 @@ import mountInvoice from '../tools/invoice/index.js';
 import mountPrintTools from '../tools/printtools/index.js';
 import mountDbfStudio from '../tools/dbfstudio/index.js';
 import mountJsonEditor from '../tools/jsonworkbench/index.js';
+import mountDataConverter from '../tools/dataconvert/index.js';
 import mountSettings from '../tools/settings/index.js';
 
 export const toolGroups = [
@@ -28,6 +29,7 @@ export const toolGroups = [
   ] },
   { label: '编码转换', tools: [{ id: 'escape', title: 'Escape 编解码', mount: mountEscape }] },
   { label: '数据处理', tools: [
+    { id: 'dataconvert', title: '数据格式转换', mount: mountDataConverter },
     { id: 'home', title: '首页数据概览', mount: mountHome },
     { id: 'import', title: '临时数据建表', mount: mountImport },
     { id: 'quicksheet', title: '快速建数据表', mount: mountQuickSheet },

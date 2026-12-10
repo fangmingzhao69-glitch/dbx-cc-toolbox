@@ -16,10 +16,33 @@ export function mountJsonWorkbench(host: HTMLElement, options: Options) {
     .replaceAll(/@media(?=\s*\((?:max-width\s*:|width\s*<=))/g, '@container') +
     viewsCss + `
       :host { display: block; flex: 1; min-width: 0; min-height: 0; position: relative; container-type: inline-size; }
+      :host([data-appearance]) {
+        font-family: var(--cc-tool-font);
+        font-size: 14px;
+        --font-mono: var(--cc-tool-mono);
+        --jg-bg: var(--cc-tool-bg);
+        --jg-panel: var(--cc-tool-surface);
+        --jg-table-header: var(--cc-tool-header);
+        --jg-fg: var(--cc-tool-text);
+        --jg-muted: var(--cc-tool-muted);
+        --jg-border: var(--cc-tool-border);
+        --jg-hover: var(--cc-tool-raised);
+        --jg-accent: var(--cc-tool-accent);
+        --jg-accent-soft: var(--cc-tool-header);
+        --jg-danger: var(--cc-tool-danger);
+        --jg-shadow: var(--cc-tool-shadow);
+      }
       .jg-tool-root { position: relative; }
       .app { height: 100%; min-width: 0; }
       .app-header { min-width: 0; height: 46px; padding-inline: 14px; }
       .app-header .brand span, .app-header .privacy-label { display: none; }
+      .app .primary-button { background: var(--cc-tool-accent); color: var(--cc-tool-accent-ink); }
+      .app :is(.text-button, .icon-button, .primary-button) {
+        min-height: var(--cc-tool-control); border-radius: var(--cc-tool-radius);
+      }
+      .app .jg-string { color: var(--cc-tool-accent); }
+      .app .jg-number { color: var(--cc-tool-number); }
+      .app .jg-boolean { color: var(--cc-tool-boolean); }
       .jg-tool-root .boot-overlay,
       .jg-tool-root .modal-backdrop, .jg-tool-root .toast { position: absolute; }
       @container (max-width: 640px) {

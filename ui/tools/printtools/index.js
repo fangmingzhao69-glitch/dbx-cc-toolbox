@@ -1,6 +1,6 @@
 export default function mount({ saveFile }, panel) {
   const host = panel.ownerDocument.createElement('div');
-  host.className = 'cc-print-tools';
+  host.className = 'cc-print-tools cc-tool-theme';
   panel.replaceChildren(host);
   let disposed = false;
   let cleanup;

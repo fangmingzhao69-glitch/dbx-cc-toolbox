@@ -1,4 +1,4 @@
-:root {
+:root, .cc-palette-light {
   --bg: #f8fcf8;
   --surface: #f2f9f2;
   --surface-alt: #edf7ed;
@@ -17,7 +17,7 @@
   color-scheme: light;
 }
 
-:root[data-theme='dark'] {
+:root[data-theme='dark'], .cc-palette-dark {
   --bg: #0f1f14;
   --surface: #16281b;
   --surface-alt: #1c3323;
@@ -35,6 +35,28 @@
   --shadow: 0 10px 30px rgba(0, 0, 0, .4);
   color-scheme: dark;
 }
+
+:root, .cc-palette-light, .cc-palette-dark {
+  --cc-tool-bg: var(--bg);
+  --cc-tool-surface: var(--surface);
+  --cc-tool-raised: var(--surface-alt);
+  --cc-tool-header: var(--header);
+  --cc-tool-border: var(--border);
+  --cc-tool-border-strong: var(--border-strong);
+  --cc-tool-text: var(--text);
+  --cc-tool-muted: var(--muted);
+  --cc-tool-accent: var(--accent);
+  --cc-tool-accent-ink: #fff;
+  --cc-tool-danger: var(--null);
+  --cc-tool-number: var(--number);
+  --cc-tool-boolean: var(--boolean);
+  --cc-tool-shadow: var(--shadow);
+  --cc-tool-radius: 6px;
+  --cc-tool-font: "Segoe UI", "Microsoft YaHei", Inter, ui-sans-serif, system-ui, sans-serif;
+  --cc-tool-mono: Consolas, "Cascadia Mono", monospace;
+  --cc-tool-control: 30px;
+}
+:root[data-theme='dark'], .cc-palette-dark { --cc-tool-accent-ink: #0f1f14; }
 
 * { box-sizing: border-box; }
 
@@ -303,6 +325,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .tool-pane { display: none; flex: 1; min-height: 0; flex-direction: column; }
 .tool-pane.active { display: flex; }
 .cc-json-workbench { display: flex; flex: 1; min-height: 0; min-width: 0; }
+.cc-dataconvert-frame { display: block; flex: 1; width: 100%; min-height: 0; border: 0; background: var(--cc-tool-bg); }
 @media print {
   .print-dbf-studio .app,
   .print-dbf-studio .workspace,
@@ -315,6 +338,73 @@ body.resizing { cursor: col-resize; user-select: none; }
 .cc-print-tools, .cc-print-tools-app { min-width: 0; min-height: 0; flex: 1; }
 .cc-print-tools { isolation: isolate; display: flex; flex-direction: column; }
 .cc-print-tools-app { overflow: hidden; }
+.cc-print-tools.cc-tool-theme {
+  --desk-base: var(--cc-tool-raised);
+  --desk-deep: var(--cc-tool-header);
+  --app-bg: var(--cc-tool-bg);
+  --paper-a4: #fff;
+  --paper-panel: var(--cc-tool-surface);
+  --paper-card: var(--cc-tool-raised);
+  --paper-raised: var(--cc-tool-bg);
+  --paper-hover: var(--cc-tool-header);
+  --paper-inset: var(--cc-tool-raised);
+  --ink-strong: var(--cc-tool-text);
+  --ink-body: var(--cc-tool-text);
+  --ink-secondary: var(--cc-tool-muted);
+  --ink-placeholder: var(--cc-tool-muted);
+  --ink-disabled: var(--cc-tool-muted);
+  --brand-seal: var(--cc-tool-accent);
+  --brand-seal-deep: color-mix(in srgb, var(--cc-tool-accent) 85%, var(--cc-tool-text));
+  --brand-seal-soft: var(--cc-tool-header);
+  --ink-blue: var(--cc-tool-accent);
+  --ink-blue-soft: var(--cc-tool-raised);
+  --success: var(--cc-tool-accent);
+  --success-soft: var(--cc-tool-header);
+  --warning: var(--cc-tool-number);
+  --warning-soft: var(--cc-tool-raised);
+  --danger: var(--cc-tool-danger);
+  --danger-deep: color-mix(in srgb, var(--cc-tool-danger) 85%, var(--cc-tool-text));
+  --danger-soft: color-mix(in srgb, var(--cc-tool-danger) 10%, var(--cc-tool-surface));
+  --line-strong: var(--cc-tool-border-strong);
+  --line-base: var(--cc-tool-border);
+  --line-soft: var(--cc-tool-border);
+  --line-focus: var(--cc-tool-accent);
+  --font-sans: var(--cc-tool-font);
+  --font-num: var(--cc-tool-mono);
+  --el-color-primary: var(--cc-tool-accent);
+  --el-color-primary-light-3: color-mix(in srgb, var(--cc-tool-accent) 70%, var(--cc-tool-surface));
+  --el-color-primary-light-5: color-mix(in srgb, var(--cc-tool-accent) 50%, var(--cc-tool-surface));
+  --el-color-primary-light-7: color-mix(in srgb, var(--cc-tool-accent) 30%, var(--cc-tool-surface));
+  --el-color-primary-light-8: var(--cc-tool-header);
+  --el-color-primary-light-9: var(--cc-tool-raised);
+  --el-color-primary-dark-2: var(--brand-seal-deep);
+  --el-color-success: var(--success);
+  --el-color-success-light-9: var(--success-soft);
+  --el-color-warning: var(--warning);
+  --el-color-warning-light-9: var(--warning-soft);
+  --el-color-danger: var(--danger);
+  --el-color-danger-light-9: var(--danger-soft);
+  --el-color-info: var(--cc-tool-muted);
+  --el-color-info-light-9: var(--cc-tool-raised);
+  --el-bg-color: var(--cc-tool-surface);
+  --el-bg-color-page: var(--cc-tool-bg);
+  --el-bg-color-overlay: var(--cc-tool-bg);
+  --el-fill-color-blank: var(--cc-tool-bg);
+  --el-fill-color-light: var(--cc-tool-raised);
+  --el-text-color-primary: var(--cc-tool-text);
+  --el-text-color-regular: var(--cc-tool-text);
+  --el-text-color-secondary: var(--cc-tool-muted);
+  --el-text-color-placeholder: var(--cc-tool-muted);
+  --el-border-color: var(--cc-tool-border-strong);
+  --el-border-color-light: var(--cc-tool-border);
+  --el-border-color-lighter: var(--cc-tool-border);
+  --el-border-radius-base: var(--cc-tool-radius);
+  font-size: 14px;
+}
+.cc-print-tools.cc-tool-theme :is(.lp-btn-seal, .el-button--primary) { color: var(--cc-tool-accent-ink); }
+.cc-print-tools.cc-tool-theme :is(button, input, select):focus-visible {
+  outline: 2px solid var(--cc-tool-accent); outline-offset: 2px;
+}
 .tool-head {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: 0 0 auto;
   height: 36px; padding: 0 10px; background: var(--surface-alt);

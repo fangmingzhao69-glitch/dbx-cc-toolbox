@@ -1,0 +1,2232 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>数据转换 · Data Converter</title>
+
+    <script>
+        // 首屏兜底：DBX 还没下发主题时先按宿主已注入的 theme（没有就看系统偏好）定暗/亮，
+        // 免得暗色环境里先闪一帧白底。真正主题以宿主后续下发的为准。
+        (function () {
+            var root = document.documentElement;
+            var hostTheme = window.dbxPlugin && window.dbxPlugin.theme;
+            var dark;
+            if (hostTheme && (hostTheme.appearance === 'dark' || hostTheme.appearance === 'light')) {
+                dark = hostTheme.appearance === 'dark';
+            } else {
+                try { dark = window.matchMedia('(prefers-color-scheme: dark)').matches; } catch (e) { dark = false; }
+            }
+            // 宿主令牌先落一份，首帧就是最终配色，不会先画默认白底再换肤
+            if (hostTheme && hostTheme.tokens) {
+                Object.keys(hostTheme.tokens).forEach(function (name) {
+                    if (/^--(color|radius|font)-/.test(name) && typeof hostTheme.tokens[name] === 'string') {
+                        root.style.setProperty(name, hostTheme.tokens[name]);
+                    }
+                });
+            }
+            root.setAttribute('data-dbx-theme', dark ? 'dark' : 'light');
+        })();
+    </script>
+
+    <!-- 引入核心转换依赖 (本地离线) -->
+    <script src="js-yaml.min.js"></script>
+    <script src="xml-js.min.js"></script>
+    <script src="js/converters.js"></script>
+    <script src="js/diff.js"></script>
+    <script src="js/objdiff.js"></script>
+    <script src="js/sqlgen.js"></script>
+    <script src="js/sheetconv.js"></script>
+    <script src="js/xlsxread.js"></script>
+    <script src="js/imgconv.js"></script>
+    <script src="js/codegen.js"></script>
+    <script src="js/confconv.js"></script>
+    <script src="js/jsonpath.js"></script>
+    <script src="js/schema.js"></script>
+    <script src="js/escape.js"></script>
+    <script src="js/bytes.js"></script>
+    <script src="js/chart.js"></script>
+    <script src="js/time.js"></script>
+    <script src="js/stats.js"></script>
+    <script src="js/sqlrun.js"></script>
+    <script src="js/qr.js"></script>
+    <script src="js/selectconv.js"></script>
+    <script src="js/csvedit.js"></script>
+    <script src="js/urlparse.js"></script>
+    <script src="js/jsonfmt.js"></script>
+    <script src="js/flow.js"></script>
+    <script src="js/nav.js"></script>
+
+    <!-- ECharts 引擎的惰性副本。宿主把插件页关进沙箱，CSP 只放行 inline / blob: 脚本，
+         外链脚本一律被拦；而带 src 的 script 标签会被宿主内联成文本，所以引擎在这里当「文本」存着，
+         进页时再包成 blob: 执行（type 不是 js，浏览器不会提前执行；普通浏览器里它是空标签）。 -->
+    <script type="text/plain" id="chartEngineSrc" src="vendor/echarts/echarts.min.js"></script>
+    <!-- 二维码的两个库同样是「文本副本」：生成 56 KB、解码 251 KB，都只在进二维码页时
+         包成 blob: 执行。解码库更重，只有切到「解码」才加载。 -->
+    <script type="text/plain" id="qrGenLibSrc" src="vendor/qrcode/qrcode.js"></script>
+    <script type="text/plain" id="qrScanLibSrc" src="vendor/jsqr/jsQR.js"></script>
+    <script>
+        if (typeof xml2js === 'undefined' || typeof js2xml === 'undefined') {
+            console.warn('xml-js 加载失败，将退回基础解析逻辑');
+        }
+    </script>
+
+    <!-- CodeMirror 5 核心 (本地离线) -->
+    <link rel="stylesheet" href="vendor/codemirror/codemirror.min.css">
+    <link rel="stylesheet" href="vendor/codemirror/theme/material-darker.min.css">
+    <script src="vendor/codemirror/codemirror.min.js"></script>
+
+    <!-- 语法模式 -->
+    <script src="vendor/codemirror/mode/javascript.min.js"></script>
+    <script src="vendor/codemirror/mode/yaml.min.js"></script>
+    <script src="vendor/codemirror/mode/xml.min.js"></script>
+    <script src="vendor/codemirror/mode/sql.min.js"></script>
+    <!-- 代码生成页要吐这四种语言：TypeScript 复用 javascript 模式（text/typescript），其余三个单独带 -->
+    <script src="vendor/codemirror/mode/clike.min.js"></script>
+    <script src="vendor/codemirror/mode/go.min.js"></script>
+    <script src="vendor/codemirror/mode/python.min.js"></script>
+    <!-- 格式矩阵新增的四种：TOML、INI（借 properties 模式）、.env（借 shell 模式）、HTTP 头；
+         CSV / TSV / Query / Cookie 没有对应模式，HTML 表复用已有的 xml 模式，都不额外带文件 -->
+    <script src="vendor/codemirror/mode/toml.min.js"></script>
+    <script src="vendor/codemirror/mode/properties.min.js"></script>
+    <script src="vendor/codemirror/mode/shell.min.js"></script>
+    <script src="vendor/codemirror/mode/http.min.js"></script>
+
+    <!-- 基础辅助功能 -->
+    <script src="vendor/codemirror/addon/edit/matchbrackets.min.js"></script>
+    <script src="vendor/codemirror/addon/edit/closebrackets.min.js"></script>
+    <!-- CodeMirror 不渲染 textarea 的 placeholder，空态提示靠这个 addon 补回来 -->
+    <script src="vendor/codemirror/addon/display/placeholder.min.js"></script>
+    <!-- SQL 分析页的补全下拉：show-hint 只提供下拉框，提示内容自己给（关键字 + 表名 + 列名） -->
+    <link rel="stylesheet" href="vendor/codemirror/addon/hint/show-hint.min.css">
+    <script src="vendor/codemirror/addon/hint/show-hint.min.js"></script>
+
+    <!-- ================= 新增优化插件 ================= -->
+    <!-- 当前行高亮 -->
+    <script src="vendor/codemirror/addon/selection/active-line.min.js"></script>
+    <!-- XML 标签匹配高亮 -->
+    <script src="vendor/codemirror/addon/edit/matchtags.min.js"></script>
+    <!-- 列表自动延续 -->
+    <script src="vendor/codemirror/addon/edit/continuelist.min.js"></script>
+    <!-- 代码折叠 -->
+    <link rel="stylesheet" href="vendor/codemirror/addon/fold/foldgutter.min.css">
+    <script src="vendor/codemirror/addon/fold/foldcode.min.js"></script>
+    <script src="vendor/codemirror/addon/fold/foldgutter.min.js"></script>
+    <script src="vendor/codemirror/addon/fold/brace-fold.min.js"></script>
+    <script src="vendor/codemirror/addon/fold/xml-fold.min.js"></script>
+    <script src="vendor/codemirror/addon/fold/comment-fold.min.js"></script>
+    <!-- 搜索与替换 -->
+    <link rel="stylesheet" href="vendor/codemirror/addon/dialog/dialog.min.css">
+    <script src="vendor/codemirror/addon/dialog/dialog.min.js"></script>
+    <script src="vendor/codemirror/addon/search/searchcursor.min.js"></script>
+    <script src="vendor/codemirror/addon/search/search.min.js"></script>
+    <!-- ============================================== -->
+
+    <!-- 样式全部在 css/app.css：宿主会把 <link rel=stylesheet> 内联回文档 -->
+    <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<header class="topbar">
+    <div class="brand">
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        <span data-i18n="brand">转换工具</span>
+    </div>
+
+    <!-- 左列收起 / 展开：放在标题右侧（顶栏的左上角区域），只在左侧布局出现；
+         状态跟顺序 / 置顶一起存。收起后整列滑走，靠这个按钮再展开 -->
+    <button type="button" class="nav-toggle nav-collapse" id="navCollapse" data-keep-title data-tip
+            aria-controls="navLinks" aria-expanded="true" aria-label="收起侧边栏">
+        <svg class="nav-collapse-icon-in" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 6 9 12 15 18"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+        <svg class="nav-collapse-icon-out" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/><line x1="5" y1="5" x2="5" y2="19"/></svg>
+    </button>
+
+    <!-- 功能搜索：左侧布局时它常驻顶栏中间那块空白（近义词也能命中，关键词表见 3.9）。
+         顶部布局没有空位，点放大镜或按 Ctrl/⌘+K 时顶栏临时把导航那一行让出来放它——
+         以前是浮层，浮在顶栏下面正好压住工具栏的「从 / 转为」，挡着点不着 -->
+    <div class="nav-search-wrap" id="navSearchWrap">
+        <div class="nav-search">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.65" y2="16.65"/></svg>
+            <input type="text" id="navSearchInput" role="combobox" aria-expanded="false"
+                   aria-controls="navSearchList" aria-autocomplete="list" aria-label="搜索功能"
+                   data-i18n-placeholder="navSearchPlaceholder" placeholder="搜索功能，如 json、时间戳、二维码"
+                   autocomplete="off" autocapitalize="off" spellcheck="false">
+        </div>
+        <ul class="nav-search-list" id="navSearchList" role="listbox" hidden></ul>
+    </div>
+
+    <!-- 整个导航合成一列：左侧布局下「格式转换」是这一列的第一项，点开展开二级功能。
+         以前它是和下面那排分开定位的两块，各自画边框、各自滚，分割线看着是断的 -->
+    <div class="nav-side" id="navSide">
+    <!-- 7 个格式互转入口合成一个下拉；触发器直接显示当前这一对（如 yaml转properties） -->
+    <div class="nav-convert" id="navConvert">
+        <button type="button" class="nav-convert-trigger" id="navConvertTrigger" data-keep-title aria-haspopup="true" aria-expanded="false">
+            <span id="navConvertLabel" data-i18n="navConvert">格式转换</span>
+            <span id="navConvertShort" class="nav-convert-short" data-i18n="navConvert">格式转换</span>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <div class="nav-convert-menu" id="navConvertMenu">
+            <a data-src="yaml" data-tgt="json" data-i18n="navYamlJson">yaml转json</a>
+            <a data-src="yaml" data-tgt="properties" data-i18n="navYamlProps">yaml转properties</a>
+            <a data-src="json" data-tgt="properties" data-i18n="navJsonProps">json转properties</a>
+            <a data-src="json" data-tgt="xml" data-i18n="navJsonXml">json转xml</a>
+            <a data-src="xml" data-tgt="yaml" data-i18n="navXmlYaml">xml转yaml</a>
+            <a data-src="json" data-tgt="yaml" data-i18n="navJsonYaml">json转yaml</a>
+            <a data-src="yaml" data-tgt="xml" data-i18n="navYamlXml">yaml转xml</a>
+        </div>
+    </div>
+    <nav class="nav-links" id="navLinks">
+        <a id="navCompare" class="nav-compare" data-i18n="navCompare">JSON 对比</a>
+        <a id="navJson" class="nav-json" data-i18n="navJson">JSON 格式化</a>
+        <a id="navSql" class="nav-sql" data-i18n="navSql">SQL 转换</a>
+        <a id="navImage" class="nav-image" data-i18n="navImage">图片 Base64</a>
+        <a id="navEscape" class="nav-escape" data-i18n="navEscape">转义工具</a>
+        <a id="navUrl" class="nav-url" data-i18n="navUrl">URL 分析</a>
+        <a id="navBytes" class="nav-bytes" data-i18n="navBytes">字节转换</a>
+        <a id="navChart" class="nav-chart" data-i18n="navChart">JSON 转图表</a>
+        <a id="navTime" class="nav-time" data-i18n="navTime">时间转换</a>
+        <a id="navQr" class="nav-qr" data-i18n="navQr">二维码</a>
+        <a id="navCodegen" class="nav-code" data-i18n="navCodegen">代码生成</a>
+        <a id="navSheet" class="nav-sheet" data-i18n="navSheet">表格转 JSON</a>
+        <a id="navCsv" class="nav-csv" data-i18n="navCsv">CSV 编辑</a>
+        <a id="navStats" class="nav-stats" data-i18n="navStats">数据统计</a>
+        <a id="navDataSql" class="nav-datasql" data-i18n="navDataSql">SQL 分析</a>
+        <a id="navQuery" class="nav-query" data-i18n="navQuery">查询校验</a>
+    </nav>
+    </div>
+
+    <!-- 导航装不下时，多出来的项收到这里（见 layoutNav） -->
+    <div class="nav-more" id="navMore">
+        <button type="button" class="nav-more-trigger" id="navMoreTrigger" aria-haspopup="true" aria-expanded="false">
+            <span data-i18n="navMore">更多</span>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <div class="nav-more-menu" id="navMoreMenu"></div>
+    </div>
+
+    <div class="lang-switcher" id="langSwitcher">
+        <button class="lang-trigger" id="langTrigger">
+            <span id="currentLangFlag">🇨🇳</span>
+            <span id="currentLangText">简体中文</span>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <div class="lang-menu" id="langMenu"></div>
+    </div>
+
+    <!-- 功能搜索入口：点它或按 Ctrl/⌘+K，顶栏把导航那一行临时换成搜索框（见 navSearchOpen） -->
+    <button type="button" class="nav-toggle" id="navSearchBtn" data-keep-title data-tip aria-label="搜索功能" aria-expanded="false" aria-controls="navSearchInput">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.65" y2="16.65"/></svg>
+    </button>
+
+    <!-- 导航设置：顺序 / 置顶 / 吸顶（列表由 navPanelRender() 生成） -->
+    <button type="button" class="nav-toggle" id="navCustomize" data-keep-title data-tip aria-haspopup="dialog" aria-label="自定义导航">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+    </button>
+
+    <!-- 导航位置切换：顶部 ⇄ 左侧，偏好记在 localStorage（默认顶部） -->
+    <button type="button" class="nav-toggle" id="navToggle" data-keep-title data-tip aria-label="切换到左侧导航">
+        <svg class="nav-toggle-icon-top" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/></svg>
+        <svg class="nav-toggle-icon-left" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+    </button>
+</header>
+
+<main class="main-container">
+    <div class="toolbar">
+        <div class="select-group">
+            <span data-i18n="fromLabel">从</span>
+            <div class="custom-select" id="sourceSelect">
+                <div class="custom-select-trigger">
+                    <span class="label">JSON</span>
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                </div>
+                <div class="custom-select-options">
+                    <div class="custom-option-group" data-i18n="fmtGroupStructured">结构化</div>
+                    <div class="custom-option selected" data-value="json">JSON</div>
+                    <div class="custom-option" data-value="yaml">YAML</div>
+                    <div class="custom-option" data-value="xml">XML</div>
+                    <div class="custom-option" data-value="properties">Properties</div>
+                    <div class="custom-option" data-value="toml">TOML</div>
+                    <div class="custom-option" data-value="ini">INI</div>
+                    <div class="custom-option" data-value="env">.env</div>
+                    <div class="custom-option-group" data-i18n="fmtGroupTable">表格与文本</div>
+                    <div class="custom-option" data-value="csv">CSV</div>
+                    <div class="custom-option" data-value="tsv">TSV</div>
+                    <div class="custom-option" data-value="query">Query</div>
+                    <div class="custom-option" data-value="headers">Headers</div>
+                    <div class="custom-option" data-value="cookie">Cookie</div>
+                    <div class="custom-option" data-value="html">HTML</div>
+                </div>
+            </div>
+        </div>
+
+        <button class="swap-btn" id="swapBtn" data-i18n-title="swapTitle">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/></svg>
+        </button>
+
+        <div class="select-group">
+            <span data-i18n="toLabel">转为</span>
+            <div class="custom-select" id="targetSelect">
+                <div class="custom-select-trigger">
+                    <span class="label">YAML</span>
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                </div>
+                <div class="custom-select-options">
+                    <div class="custom-option-group" data-i18n="fmtGroupStructured">结构化</div>
+                    <div class="custom-option" data-value="json">JSON</div>
+                    <div class="custom-option selected" data-value="yaml">YAML</div>
+                    <div class="custom-option" data-value="xml">XML</div>
+                    <div class="custom-option" data-value="properties">Properties</div>
+                    <div class="custom-option" data-value="toml">TOML</div>
+                    <div class="custom-option" data-value="ini">INI</div>
+                    <div class="custom-option" data-value="env">.env</div>
+                    <div class="custom-option-group" data-i18n="fmtGroupTable">表格与文本</div>
+                    <div class="custom-option" data-value="csv">CSV</div>
+                    <div class="custom-option" data-value="tsv">TSV</div>
+                    <div class="custom-option" data-value="query">Query</div>
+                    <div class="custom-option" data-value="headers">Headers</div>
+                    <div class="custom-option" data-value="cookie">Cookie</div>
+                    <div class="custom-option" data-value="html">HTML</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 主操作：转换 / 对比 -->
+        <button class="btn btn-primary" id="convertBtn" data-i18n-title="convertShortcut">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+            <span data-i18n="convertBtn">执行转换</span>
+        </button>
+
+        <button class="btn btn-outline" id="toggleDiffBtn" data-i18n="diffBtn" style="border-radius: 9999px;">
+            对比差异
+        </button>
+    </div>
+
+    <!-- 导入结果（文件名 + 体积）：没导入过就整行不出现，不留空白 -->
+    <div class="compare-tip convert-tip" id="convertTip" hidden></div>
+
+    <!-- 原来的工作区 -->
+    <div class="workspace-grid" id="mainWorkspace">
+        <div class="pane">
+            <div class="pane-header">
+                <div class="pane-title">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+                    <span data-i18n="inputLabel">输入内容</span>
+                </div>
+                <div class="pane-actions">
+                    <button class="btn btn-outline" id="convertImport" data-import-page="convert" data-i18n="flowImport">导入文件</button>
+                    <button class="btn btn-outline" id="pasteInputBtn" data-i18n-title="pasteBtn">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
+                        <span data-i18n="pasteBtn">粘贴</span>
+                    </button>
+                    <button class="btn btn-outline" id="formatInputBtn" data-i18n-title="formatBtn">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="21" y1="10" x2="3" y2="10"/><line x1="21" y1="6" x2="3" y2="6"/><line x1="21" y1="14" x2="3" y2="14"/><line x1="21" y1="18" x2="3" y2="18"/></svg>
+                        <span data-i18n="formatBtn">格式化</span>
+                    </button>
+                    <button class="btn btn-outline" id="genMockBtn" data-i18n-title="mockBtn">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                        <span data-i18n="mockBtn">模拟数据</span>
+                    </button>
+                    <button class="btn btn-outline" id="clearInputBtn" data-i18n-title="clearBtn">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                    </button>
+                </div>
+            </div>
+            <div class="editor-container">
+                <textarea id="inputText" class="textarea" placeholder=""></textarea>
+                <div class="error-bar" id="errorBar">
+                    <span class="loc" id="errorLoc"></span>
+                    <span class="msg" id="errorMsg"></span>
+                </div>
+            </div>
+        </div>
+
+        <div class="pane">
+            <div class="pane-header">
+                <div class="pane-title">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                    <span data-i18n="outputLabel">输出结果</span>
+                    <span class="pane-badge" id="outputResultLabel">YAML</span>
+                </div>
+                <div class="pane-actions">
+                    <button class="btn btn-outline" id="formatOutputBtn" data-i18n-title="formatBtn">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="21" y1="10" x2="3" y2="10"/><line x1="21" y1="6" x2="3" y2="6"/><line x1="21" y1="14" x2="3" y2="14"/><line x1="21" y1="18" x2="3" y2="18"/></svg>
+                        <span data-i18n="formatBtn">格式化</span>
+                    </button>
+                    <button class="btn btn-outline" id="copyBtn" data-i18n-title="copyBtn">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                        <span data-i18n="copyBtn">复制</span>
+                    </button>
+                </div>
+            </div>
+            <div class="editor-container" id="outputEditorWrap">
+                <textarea id="outputText" class="textarea" placeholder="" style="background-color: var(--accent-bg);"></textarea>
+            </div>
+        </div>
+    </div>
+
+    <!-- 对比结果视图 -->
+    <div class="diff-container" id="diffWorkspace">
+        <div class="pane">
+            <div class="pane-header">
+                <div class="pane-title">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/></svg>
+                    <span data-i18n="diffLeftTitle">原始版本 (输入)</span>
+                    <span class="pane-badge" id="diffLeftStat"></span>
+                </div>
+            </div>
+            <div class="editor-container">
+                <textarea id="diffLeftText" class="textarea"></textarea>
+            </div>
+        </div>
+        <div class="pane">
+            <div class="pane-header">
+                <div class="pane-title">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/></svg>
+                    <span data-i18n="diffRightTitle">修改版本 (输出)</span>
+                    <span class="pane-badge" id="diffRightStat"></span>
+                </div>
+            </div>
+            <div class="editor-container">
+                <textarea id="diffRightText" class="textarea"></textarea>
+            </div>
+        </div>
+
+        <!-- 结构化差异：按 JSON Pointer 列出每一处真正变化的值 -->
+        <div class="diff-report" id="diffReport">
+            <div class="diff-report-head">
+                <span class="diff-report-title" id="diffReportTitle"></span>
+                <button class="diff-report-close" id="diffReportClose" type="button" aria-label="close">&times;</button>
+            </div>
+            <div class="diff-report-list" id="diffReportList"></div>
+        </div>
+    </div>
+
+    <!-- JSON 对比：独立的双栏对比页（从导航栏进入） -->
+    <section class="compare-workspace" id="compareWorkspace">
+        <div class="compare-bar">
+            <div class="compare-tabs" id="compareTabs">
+                <button type="button" class="compare-tab active" data-mode="json" data-i18n="navCompare">JSON 对比</button>
+                <button type="button" class="compare-tab" data-mode="text" data-i18n="cmpTabText">任意文本</button>
+            </div>
+
+            <div class="compare-samples" id="cmpJsonSamples">
+                <span class="compare-samples-label" data-i18n="cmpSamples">示例 JSON:</span>
+                <button type="button" class="sample-chip" data-sample="user" data-i18n="cmpSampleUser">用户信息</button>
+                <button type="button" class="sample-chip" data-sample="product" data-i18n="cmpSampleProduct">商品数据</button>
+                <button type="button" class="sample-chip" data-sample="config" data-i18n="cmpSampleConfig">配置选项</button>
+                <button type="button" class="sample-chip" data-sample="api" data-i18n="cmpSampleApi">API响应</button>
+            </div>
+
+            <div class="compare-samples is-hidden" id="cmpTextSamples">
+                <span class="compare-samples-label" data-i18n="cmpTextSamples">示例文本:</span>
+                <button type="button" class="sample-chip" data-sample="md" data-i18n="cmpSampleMarkdown">Markdown</button>
+                <button type="button" class="sample-chip" data-sample="conf" data-i18n="cmpSampleConf">配置文件</button>
+                <button type="button" class="sample-chip" data-sample="html" data-i18n="cmpSampleHtml">HTML片段</button>
+                <button type="button" class="sample-chip" data-sample="log" data-i18n="cmpSampleLog">日志输出</button>
+            </div>
+
+            <div class="compare-actions">
+                <button type="button" class="btn btn-outline" id="cmpImportLeft" data-import-page="navCompare" data-import-side="left" data-i18n="flowImportLeft">导入左侧</button>
+                <button type="button" class="btn btn-outline" id="cmpImportRight" data-import-page="navCompare" data-import-side="right" data-i18n="flowImportRight">导入右侧</button>
+                <button type="button" class="btn btn-outline" id="cmpBeautify" data-i18n="cmpBeautify">美化</button>
+                <button type="button" class="btn btn-outline" id="cmpClear" data-i18n="cmpClear">清空</button>
+                <button type="button" class="btn btn-primary" id="cmpRun" data-i18n="cmpRun">对比</button>
+            </div>
+
+            <div class="compare-tip" id="compareTip"></div>
+        </div>
+
+        <div class="compare-grid">
+            <div class="compare-pane">
+                <div class="editor-container">
+                    <textarea id="cmpLeftText" class="textarea" spellcheck="false"></textarea>
+                </div>
+            </div>
+            <div class="compare-pane">
+                <div class="editor-container">
+                    <textarea id="cmpRightText" class="textarea" spellcheck="false"></textarea>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- SQL 生成：批量文本 → IN / NOT IN / 值列表 / INSERT（独立页，从导航栏进入） -->
+    <section class="sql-workspace" id="sqlWorkspace">
+        <div class="compare-bar">
+            <div class="compare-tabs" id="sqlTemplates">
+                <button type="button" class="compare-tab active" data-template="in">IN</button>
+                <button type="button" class="compare-tab" data-template="notin">NOT IN</button>
+                <button type="button" class="compare-tab" data-template="list" data-i18n="sqlTplList">值列表</button>
+                <button type="button" class="compare-tab" data-template="insert">INSERT</button>
+            </div>
+
+            <div class="sql-options">
+                <span class="compare-samples-label" data-i18n="sqlQuoteLabel">引号</span>
+                <div class="compare-tabs sql-seg" id="sqlQuotes">
+                    <button type="button" class="compare-tab active" data-quote="single" title="'...'">'</button>
+                    <button type="button" class="compare-tab" data-quote="double" title="&quot;...&quot;">&quot;</button>
+                    <button type="button" class="compare-tab" data-quote="none" data-i18n="sqlQuoteNone">不加</button>
+                </div>
+                <label class="sql-check"><input type="checkbox" id="sqlDedup" checked><span data-i18n="sqlDedup">去重</span></label>
+                <label class="sql-check"><input type="checkbox" id="sqlMultiline" checked><span data-i18n="sqlMultiline">每行一项</span></label>
+                <label class="sql-check"><input type="checkbox" id="sqlNumeric"><span data-i18n="sqlNumbers">数字不加引号</span></label>
+            </div>
+
+            <!-- INSERT 模板才需要表名 / 列名 -->
+            <div class="sql-extra" id="sqlExtra">
+                <input type="text" class="sql-input" id="sqlTable" placeholder="表名" data-i18n-placeholder="sqlTable" spellcheck="false">
+                <input type="text" class="sql-input" id="sqlColumn" placeholder="列名" data-i18n-placeholder="sqlColumn" spellcheck="false">
+            </div>
+
+            <div class="compare-actions">
+                <button type="button" class="btn btn-outline" id="sqlImport" data-import-page="navSql" data-i18n="flowImport">导入文件</button>
+                <button type="button" class="btn btn-outline" id="sqlClear" data-i18n="clearBtn">清空</button>
+                <button type="button" class="btn btn-primary" id="sqlGenerate" data-i18n="sqlGenerate">生成</button>
+            </div>
+
+            <div class="compare-tip" id="sqlTip"></div>
+        </div>
+
+        <div class="compare-grid">
+            <div class="compare-pane">
+                <div class="pane-header">
+                    <div class="pane-title">
+                        <span data-i18n="sqlInputLabel">批量文本</span>
+                        <span class="pane-badge" id="sqlInCount">0</span>
+                    </div>
+                    <div class="pane-actions">
+                        <button class="btn btn-outline" id="sqlPaste" data-i18n-title="pasteBtn">
+                            <span data-i18n="pasteBtn">粘贴</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="editor-container">
+                    <textarea id="sqlInputText" class="textarea" spellcheck="false"></textarea>
+                </div>
+            </div>
+            <div class="compare-pane">
+                <div class="pane-header">
+                    <div class="pane-title">
+                        <span data-i18n="sqlOutputLabel">SQL 输出</span>
+                        <span class="pane-badge" id="sqlOutCount">0</span>
+                    </div>
+                    <div class="pane-actions">
+                        <button class="btn btn-outline" id="sqlCopy" data-i18n-title="copyBtn">
+                            <span data-i18n="copyBtn">复制</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="editor-container">
+                    <textarea id="sqlOutputText" class="textarea" spellcheck="false"></textarea>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 表格转 JSON：Excel / CSV 文件 → JSON（独立页，从导航栏进入） -->
+    <section class="sheet-workspace" id="sheetWorkspace">
+        <div class="compare-bar">
+            <input type="file" id="sheetFileInput" accept=".csv,.tsv,.txt,.xlsx,.xlsm" hidden>
+            <button type="button" class="btn btn-primary" id="sheetPick">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                <span data-i18n="sheetPick">选择 Excel / CSV 文件</span>
+            </button>
+            <span class="sheet-file" id="sheetFileInfo" data-i18n="sheetNoFile">未选择文件</span>
+
+            <span class="compare-samples-label" data-i18n="sheetSamples">示例</span>
+            <div class="compare-samples" id="sheetSamples">
+                <span class="sample-chip" data-sample="simple" data-i18n="sheetSampleSimple">简单表格</span>
+                <span class="sample-chip" data-sample="users" data-i18n="sheetSampleUsers">用户信息</span>
+                <span class="sample-chip" data-sample="scores" data-i18n="sheetSampleScores">成绩单</span>
+            </div>
+
+            <div class="compare-actions">
+                <button type="button" class="btn btn-outline" id="sheetCopy" data-i18n="copyBtn">复制</button>
+                <button type="button" class="btn btn-outline" id="sheetExport" data-i18n="sheetExport">导出 JSON</button>
+                <button type="button" class="btn btn-outline" id="sheetClear" data-i18n="clearBtn">清空</button>
+            </div>
+
+            <div class="compare-tip" id="sheetTip"></div>
+        </div>
+
+        <div class="sheet-options">
+            <label class="sql-check"><input type="checkbox" id="sheetHeader" checked><span data-i18n="sheetHeader">首行为表头</span></label>
+            <label class="sql-check sheet-note-check" id="sheetNoteWrap">
+                <input type="checkbox" id="sheetSkipNote">
+                <span data-i18n="sheetSkipNote">第二行为注释</span>
+            </label>
+            <button type="button" class="sheet-note-hint" id="sheetNoteHint" hidden data-i18n="sheetNoteHint">第二行疑似说明，跳过？</button>
+            <span class="compare-samples-label" data-i18n="sheetDelimLabel">分隔符</span>
+            <div class="compare-tabs sql-seg" id="sheetDelim">
+                <button type="button" class="compare-tab active" data-delim="auto" data-i18n="sheetDelimAuto">自动</button>
+                <button type="button" class="compare-tab" data-delim=",">,</button>
+                <button type="button" class="compare-tab" data-delim="&#9;">Tab</button>
+                <button type="button" class="compare-tab" data-delim=";">;</button>
+            </div>
+            <label class="sql-check"><input type="checkbox" id="sheetNumbers" checked><span data-i18n="sheetNumbers">数字识别</span></label>
+            <label class="sql-check"><input type="checkbox" id="sheetBools" checked><span data-i18n="sheetBools">布尔识别</span></label>
+            <div class="sheet-limit">
+                <span data-i18n="sheetLimitLabel">最多条数</span>
+                <div class="custom-select select-compact" id="sheetLimit">
+                    <div class="custom-select-trigger">
+                        <span class="label">全部</span>
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                    </div>
+                    <div class="custom-select-options">
+                        <div class="custom-option selected" data-value="0" data-i18n="sheetLimitAll">全部</div>
+                        <div class="custom-option" data-value="100">100</div>
+                        <div class="custom-option" data-value="500">500</div>
+                        <div class="custom-option" data-value="1000">1,000</div>
+                        <div class="custom-option" data-value="5000">5,000</div>
+                        <div class="custom-option" data-value="10000">10,000</div>
+                    </div>
+                </div>
+            </div>
+            <span class="sheet-hint" id="sheetLimitHint" data-i18n="sheetLimitHint">单文件 ≤ 20 MB · 最多 10 万行</span>
+        </div>
+
+        <div class="sheet-progress" id="sheetProgress"><i id="sheetProgressFill"></i></div>
+
+        <div class="compare-grid">
+            <div class="compare-pane">
+                <div class="pane-header">
+                    <div class="pane-title">
+                        <span data-i18n="sheetPreview">数据预览</span>
+                        <span class="pane-badge" id="sheetInCount">0 × 0</span>
+                    </div>
+                    <div class="pane-actions">
+                        <span class="sheet-sheetname" id="sheetSheetName"></span>
+                    </div>
+                </div>
+                <div class="sheet-table-wrap" id="sheetTableWrap">
+                    <div class="sheet-empty" id="sheetEmpty" data-i18n="sheetEmptyHint">选择文件，或把 CSV / Excel 拖到这里</div>
+                    <table class="sheet-table" id="sheetTable"></table>
+                </div>
+                <!-- 列多时横向滚动：macOS 的悬浮滚动条不滚就不出现，这里自绘一条常驻的 -->
+                <div class="sheet-hscroll" id="sheetHScroll" hidden>
+                    <div class="sheet-hscroll-track" id="sheetHScrollTrack">
+                        <div class="sheet-hscroll-thumb" id="sheetHScrollThumb"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="compare-pane">
+                <div class="pane-header">
+                    <div class="pane-title">
+                        <span id="sheetOutLabel" data-i18n="sheetOutput">JSON 输出</span>
+                        <span class="pane-badge" id="sheetOutCount">0</span>
+                    </div>
+                    <div class="pane-actions">
+                        <div class="compare-tabs sql-seg sheet-mode" id="sheetOutputMode">
+                            <button type="button" class="compare-tab active" data-mode="json">JSON</button>
+                            <button type="button" class="compare-tab" data-mode="sql">SQL Insert</button>
+                        </div>
+                        <label class="sheet-limit sheet-table-name" id="sheetTableNameWrap" hidden>
+                            <span data-i18n="sheetTableName">表名</span>
+                            <input type="text" id="sheetTableName" class="sql-input" placeholder="your_table_name" value="your_table_name" spellcheck="false">
+                        </label>
+                        <div class="compare-tabs sql-seg sheet-format" id="sheetFormat">
+                            <button type="button" class="compare-tab active" data-format="pretty" data-i18n="sheetFormatPretty">格式化</button>
+                            <button type="button" class="compare-tab" data-format="compact" data-i18n="sheetFormatCompact">紧凑</button>
+                        </div>
+                        <span class="sheet-size" id="sheetOutSize"></span>
+                    </div>
+                </div>
+                <div class="editor-container">
+                    <textarea id="sheetOutputText" class="textarea" spellcheck="false"></textarea>
+                </div>
+            </div>
+        </div>
+
+        <!-- 双击单元格：内容被省略号截断时看全文，顺带看整行 -->
+        <div class="sheet-cell-pop" id="sheetCellPop" hidden>
+            <div class="sheet-cell-pop-box" role="dialog" aria-modal="true">
+                <div class="sheet-cell-pop-head">
+                    <span class="sheet-cell-pop-title" id="sheetCellPopTitle"></span>
+                    <button type="button" class="sheet-cell-pop-close" id="sheetCellPopClose" aria-label="close">×</button>
+                </div>
+                <div class="sheet-cell-pop-body">
+                    <div class="sheet-cell-pop-value" id="sheetCellPopValue"></div>
+                    <div class="sheet-cell-pop-sub" data-i18n="sheetCellRowData">整行数据</div>
+                    <table class="sheet-cell-pop-row"><tbody id="sheetCellPopRow"></tbody></table>
+                </div>
+                <div class="sheet-cell-pop-foot">
+                    <span class="sheet-cell-pop-hint" data-i18n="sheetCellHint">双击其他单元格可继续查看</span>
+                    <button type="button" class="btn btn-outline" id="sheetCellPopCopy" data-i18n="sheetCellCopy">复制</button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================= CSV 编辑 =================
+         左边 CSV 源码（CodeMirror），右边可编辑表格（虚拟滚动：只渲染视口内的行）。
+         两边互相定位：点表格某行 → 源码光标跳到那一行；源码光标移动 → 表格滚到那条记录。
+         内核在 js/csvedit.js（window.DBXCsv，纯函数），这里只放结构。 -->
+    <section class="csv-workspace" id="csvWorkspace">
+        <!-- 工具栏：左边「打开 / 文件名 / 示例」，右边「复制 / 下载 / 清空」；
+             解析选项单独占一行（#csvOptions）。这样窄了只会整块下移，不会出现半行按钮孤零零挂着。 -->
+        <div class="compare-bar csv-bar">
+            <div class="csv-bar-top">
+                <input type="file" id="csvFileInput" accept=".csv,.tsv,.txt" hidden>
+                <button type="button" class="btn btn-primary" id="csvPick">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                    <span data-i18n="csvOpen">打开 CSV</span>
+                </button>
+                <span class="csv-file" id="csvFileInfo" data-i18n="csvNoFile">未选择文件</span>
+
+                <!-- 示例收成一个下拉（原来三个 chip 占一百多像素，挤得选项行换行）。
+                     这是「点了就载入」的动作菜单，不是选中值，所以触发器文案固定是「示例」。 -->
+                <div class="custom-select select-compact csv-samples" id="csvSamples">
+                    <div class="custom-select-trigger" role="button" tabindex="0" aria-haspopup="listbox" aria-expanded="false">
+                        <span class="label" data-i18n="csvSamples">示例</span>
+                        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                    </div>
+                    <div class="custom-select-options">
+                        <div class="custom-option" data-sample="basic" data-i18n="csvSampleBasic">简单表格</div>
+                        <div class="custom-option" data-sample="orders" data-i18n="csvSampleOrders">订单流水</div>
+                        <div class="custom-option" data-sample="quoted" data-i18n="csvSampleQuoted">引号与换行</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="csv-options">
+                <span class="compare-samples-label" data-i18n="csvDelim">分隔符</span>
+                <div class="compare-tabs sql-seg" id="csvDelim">
+                    <button type="button" class="compare-tab active" data-delim="auto" data-i18n="csvDelimAuto">自动</button>
+                    <button type="button" class="compare-tab" data-delim=",">,</button>
+                    <button type="button" class="compare-tab" data-delim="&#9;">Tab</button>
+                    <button type="button" class="compare-tab" data-delim=";">;</button>
+                    <button type="button" class="compare-tab" data-delim="|">|</button>
+                </div>
+
+                <span class="compare-samples-label" data-i18n="csvQuote">引号</span>
+                <div class="compare-tabs sql-seg" id="csvQuote">
+                    <button type="button" class="compare-tab active" data-quote="&quot;">"</button>
+                    <button type="button" class="compare-tab" data-quote="'">'</button>
+                    <button type="button" class="compare-tab" data-quote="">—</button>
+                </div>
+
+                <label class="sql-check"><input type="checkbox" id="csvHeader" checked><span data-i18n="csvHeader">首行为表头</span></label>
+                <label class="sql-check"><input type="checkbox" id="csvTrim"><span data-i18n="csvTrim">去首尾空白</span></label>
+                <label class="sql-check"><input type="checkbox" id="csvSkipEmpty" checked><span data-i18n="csvSkipEmpty">跳过空行</span></label>
+
+                <!-- 输出编码这一组（BOM + 换行）当成一整块，换行时不会被 flex 拆开 -->
+                <div class="csv-opt-tail">
+                    <label class="sql-check"><input type="checkbox" id="csvBom"><span data-i18n="csvBom">UTF-8 BOM</span></label>
+
+                    <span class="compare-samples-label" data-i18n="csvEol">换行</span>
+                    <div class="compare-tabs sql-seg" id="csvEol">
+                        <button type="button" class="compare-tab active" data-eol="&#10;">LF</button>
+                        <button type="button" class="compare-tab" data-eol="&#13;&#10;">CRLF</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="compare-actions">
+                <button type="button" class="btn btn-outline" id="csvCopy" data-i18n="csvCopyCsv">复制 CSV</button>
+                <button type="button" class="btn btn-outline" id="csvDownload" data-i18n="csvDownload">下载 CSV</button>
+                <button type="button" class="btn btn-outline" id="csvClear" data-i18n="csvClear">清空</button>
+            </div>
+        </div>
+
+        <div class="compare-grid csv-grid">
+            <div class="compare-pane csv-src-pane">
+                <div class="pane-header">
+                    <div class="pane-title">
+                        <span data-i18n="csvSource">CSV 源码</span>
+                        <span class="pane-badge" id="csvSrcBadge">0</span>
+                    </div>
+                    <div class="pane-actions">
+                        <button type="button" class="btn btn-ghost" id="csvParse" data-i18n="csvParse">解析到表格</button>
+                        <button type="button" class="btn btn-ghost" id="csvSync" data-i18n="csvSync">同步源码</button>
+                    </div>
+                </div>
+                <div class="editor-container">
+                    <textarea id="csvSrcText" class="textarea" spellcheck="false"></textarea>
+                </div>
+            </div>
+
+            <div class="compare-pane csv-table-pane">
+                <div class="pane-header">
+                    <div class="pane-title">
+                        <span data-i18n="csvTable">表格</span>
+                        <span class="pane-badge" id="csvStat">0 × 0</span>
+                    </div>
+                    <div class="pane-actions">
+                        <div class="compare-tabs sql-seg" id="csvTabs">
+                            <button type="button" class="compare-tab active" data-view="table" data-i18n="csvTabTable">表格</button>
+                            <button type="button" class="compare-tab" data-view="json" data-i18n="csvTabJson">JSON</button>
+                            <button type="button" class="compare-tab" data-view="md" data-i18n="csvTabMarkdown">Markdown</button>
+                        </div>
+                        <div class="compare-tabs sql-seg csv-md-seg" id="csvMdSeg" hidden>
+                            <button type="button" class="compare-tab active" data-md="preview" data-i18n="csvMdPreview">预览</button>
+                            <button type="button" class="compare-tab" data-md="source" data-i18n="csvMdSource">源码</button>
+                        </div>
+                        <button type="button" class="btn btn-ghost" id="csvCopyOut" data-i18n="csvCopy" hidden>复制</button>
+                    </div>
+                </div>
+
+                <div class="csv-toolbar" id="csvToolbar">
+                    <div class="csv-tools">
+                        <button type="button" class="csv-tool" id="csvAddRow" data-i18n="csvAddRow">+ 行</button>
+                        <button type="button" class="csv-tool" id="csvAddCol" data-i18n="csvAddCol">+ 列</button>
+                        <button type="button" class="csv-tool" id="csvDelRow" data-i18n="csvDelRow">删行</button>
+                        <button type="button" class="csv-tool" id="csvDelCol" data-i18n="csvDelCol">删列</button>
+                        <span class="csv-tools-sep"></span>
+                        <button type="button" class="csv-tool" id="csvSortAsc" data-i18n="csvSortAsc">升序</button>
+                        <button type="button" class="csv-tool" id="csvSortDesc" data-i18n="csvSortDesc">降序</button>
+                        <span class="csv-tools-sep"></span>
+                        <button type="button" class="csv-tool" id="csvUndo" data-i18n="csvUndo" disabled>撤销</button>
+                        <button type="button" class="csv-tool" id="csvRedo" data-i18n="csvRedo" disabled>重做</button>
+                    </div>
+                    <div class="csv-find">
+                        <div class="csv-find-box">
+                            <input type="search" id="csvFind" spellcheck="false" data-i18n-placeholder="csvFindPh" placeholder="查找，定位单元格">
+                            <span class="csv-find-count" id="csvFindCount"></span>
+                            <button type="button" class="csv-tool csv-find-step" id="csvFindPrev" data-i18n-title="csvFindPrev" aria-label="prev">↑</button>
+                            <button type="button" class="csv-tool csv-find-step" id="csvFindNext" data-i18n-title="csvFindNext" aria-label="next">↓</button>
+                            <button type="button" class="csv-tool" id="csvFilterToggle" aria-pressed="false" data-i18n="csvOnlyHits">只看命中</button>
+                        </div>
+                        <input type="text" id="csvReplace" spellcheck="false" data-i18n-placeholder="csvReplacePh" placeholder="替换为">
+                        <button type="button" class="csv-tool" id="csvReplaceOne" data-i18n="csvReplaceOne">替换</button>
+                        <button type="button" class="csv-tool" id="csvReplaceAll" data-i18n="csvReplaceAll">全部替换</button>
+                    </div>
+                </div>
+
+                <div class="csv-grid-wrap" id="csvGridWrap">
+                    <div class="sheet-empty" id="csvEmpty" data-i18n="csvEmptyHint">打开 CSV、贴一段文本，或把文件拖到这里</div>
+                    <div class="csv-scroll" id="csvScroll" tabindex="0">
+                        <div class="csv-canvas" id="csvCanvas">
+                            <table class="sheet-table csv-table" id="csvTable" hidden>
+                                <colgroup id="csvColgroup"></colgroup>
+                                <thead id="csvThead"></thead>
+                                <tbody id="csvTbody"></tbody>
+                            </table>
+                            <textarea class="csv-cell-edit" id="csvCellEdit" spellcheck="false" hidden></textarea>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="editor-container csv-out-wrap" id="csvOutWrap" hidden>
+                    <textarea id="csvOutText" class="textarea" spellcheck="false"></textarea>
+                    <div class="csv-md-preview" id="csvMdPreview" hidden></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 单元格放大编辑：长文本（换行、上千字）在 30px 的行里根本改不动 -->
+        <div class="csv-cell-modal" id="csvCellModal" hidden>
+            <div class="csv-cell-modal-box" role="dialog" aria-modal="true" aria-labelledby="csvCellModalTitle">
+                <div class="csv-cell-modal-head">
+                    <span class="csv-cell-modal-title" id="csvCellModalTitle">编辑单元格</span>
+                    <span class="csv-cell-modal-meta" id="csvCellModalMeta"></span>
+                    <button type="button" class="sheet-cell-pop-close" id="csvCellModalClose" aria-label="close">×</button>
+                </div>
+                <div class="csv-cell-modal-body">
+                    <textarea id="csvCellModalText" class="csv-cell-modal-text" spellcheck="false"></textarea>
+                </div>
+                <div class="csv-cell-modal-foot">
+                    <span class="csv-cell-modal-hint" id="csvCellModalHint"></span>
+                    <button type="button" class="btn btn-outline" id="csvCellModalCancel" data-i18n="csvCellCancel">取消</button>
+                    <button type="button" class="btn btn-primary" id="csvCellModalSave" data-i18n="csvCellSave">保存</button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================= URL 分析 =================
+         左边一行一条 URL（批量粘贴），右边每条拆成协议 / 用户名 / 密码 / 主机 / 端口 / 路径 / 参数。
+         两边用行号串起来：点编辑器行号槽里的行号 → 右边滚到那张卡片并闪一下。
+         解析在 js/urlparse.js（window.DBXUrl，纯函数），这里只放结构。 -->
+    <section class="url-workspace" id="urlWorkspace">
+        <div class="compare-bar url-bar">
+            <div class="url-bar-top">
+                <!-- 示例：和 CSV 页一样收成下拉，点一下就把几条样例填进去 -->
+                <div class="custom-select select-compact url-samples" id="urlSamples">
+                    <div class="custom-select-trigger" role="button" tabindex="0" aria-haspopup="listbox" aria-expanded="false">
+                        <span class="label" data-i18n="urlSamples">示例</span>
+                        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                    </div>
+                    <div class="custom-select-options">
+                        <div class="custom-option" data-sample="full" data-i18n="urlSampleFull">带用户名密码</div>
+                        <div class="custom-option" data-sample="query" data-i18n="urlSampleQuery">多个参数</div>
+                        <div class="custom-option" data-sample="mixed" data-i18n="urlSampleMixed">混合写法</div>
+                        <div class="custom-option" data-sample="db" data-i18n="urlSampleDb">数据库连接串</div>
+                    </div>
+                </div>
+
+                <label class="sql-check"><input type="checkbox" id="urlDecode" checked><span data-i18n="urlDecode">解码 %XX</span></label>
+
+                <div class="compare-tabs sql-seg" id="urlFilter">
+                    <button type="button" class="compare-tab active" data-filter="all" data-i18n="urlFilterAll">全部</button>
+                    <button type="button" class="compare-tab" data-filter="bad" data-i18n="urlFilterErr">只看失败</button>
+                </div>
+
+                <span class="url-stat" id="urlStat"></span>
+            </div>
+
+            <div class="compare-actions">
+                <button type="button" class="btn btn-outline" id="urlCopyJson" data-i18n="urlCopyJson">复制 JSON</button>
+                <button type="button" class="btn btn-outline" id="urlClear" data-i18n="urlClear">清空</button>
+            </div>
+        </div>
+
+        <div class="compare-grid url-grid">
+            <div class="compare-pane url-src-pane">
+                <div class="pane-header">
+                    <div class="pane-title">
+                        <span data-i18n="urlSource">URL 列表</span>
+                        <span class="pane-badge" id="urlSrcBadge">0</span>
+                    </div>
+                    <div class="pane-actions">
+                        <span class="url-hint" data-i18n="urlSrcHint">一行一条 URL</span>
+                    </div>
+                </div>
+                <div class="editor-container">
+                    <textarea id="urlSrcText" class="textarea" spellcheck="false"></textarea>
+                </div>
+            </div>
+
+            <div class="compare-pane url-out-pane">
+                <div class="pane-header">
+                    <div class="pane-title">
+                        <span data-i18n="urlResult">解析结果</span>
+                        <span class="pane-badge" id="urlOutBadge">0</span>
+                    </div>
+                </div>
+                <div class="url-results" id="urlResults"></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================= JSON 格式化 =================
+         左边贴 JSON（或拖 .json / .jsonl 进来），右边是格式化结果。
+         格式化在 js/jsonfmt.js（window.DBXJson）：一遍扫描、不建对象树、数字按原文抄。
+         大文件不塞 CodeMirror，也不在同一拍里跑完——分片扫描 + 进度 + 可取消，
+         所以 20 MB 的文件也只是「慢一点」，不会把宿主冻住；结果过大时复制改成导出。 -->
+    <section class="json-workspace" id="jsonWorkspace">
+        <div class="compare-bar json-bar">
+            <div class="json-bar-top">
+                <div class="custom-select select-compact json-samples" id="jsonSamples">
+                    <div class="custom-select-trigger" role="button" tabindex="0" aria-haspopup="listbox" aria-expanded="false">
+                        <span class="label" data-i18n="jsonSamples">示例</span>
+                        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                    </div>
+                    <div class="custom-select-options">
+                        <div class="custom-option" data-sample="api" data-i18n="jsonSampleApi">接口返回</div>
+                        <div class="custom-option" data-sample="deep" data-i18n="jsonSampleDeep">深层嵌套</div>
+                        <div class="custom-option" data-sample="jsonl" data-i18n="jsonSampleJsonl">每行一条</div>
+                        <div class="custom-option" data-sample="broken" data-i18n="jsonSampleBroken">故意写错</div>
+                    </div>
+                </div>
+
+                <div class="compare-tabs sql-seg json-indent" id="jsonIndent" role="group">
+                    <button type="button" class="compare-tab active" data-indent="2">2</button>
+                    <button type="button" class="compare-tab" data-indent="4">4</button>
+                    <button type="button" class="compare-tab" data-indent="tab">Tab</button>
+                </div>
+
+                <div class="custom-select select-compact json-sort" id="jsonSort">
+                    <div class="custom-select-trigger" role="button" tabindex="0" aria-haspopup="listbox" aria-expanded="false">
+                        <span class="label" data-i18n="jsonSortLabel">排序</span>
+                        <span class="json-sort-value" id="jsonSortValue">默认</span>
+                        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                    </div>
+                    <div class="custom-select-options">
+                        <div class="custom-option active" data-sort="none" data-i18n="jsonSortDefault">默认</div>
+                        <div class="custom-option" data-sort="asc" data-i18n="jsonSortAsc">升序</div>
+                        <div class="custom-option" data-sort="desc" data-i18n="jsonSortDesc">降序</div>
+                    </div>
+                </div>
+
+                <span class="json-stat" id="jsonStat"></span>
+            </div>
+
+            <div class="compare-actions">
+                <button type="button" class="btn btn-outline" id="jsonImport" data-i18n="jsonImport">导入</button>
+                <button type="button" class="btn btn-primary" id="jsonRun" data-i18n="jsonRun">格式化</button>
+                <button type="button" class="btn btn-outline" id="jsonMinifyBtn" data-i18n="jsonMinify">压缩</button>
+                <button type="button" class="btn btn-outline" id="jsonCopy" data-i18n="jsonCopy">复制</button>
+                <button type="button" class="btn btn-outline" id="jsonClear" data-i18n="jsonClear">清空</button>
+                <input type="file" id="jsonFile" class="json-file" accept=".json,.jsonl,.ndjson,.txt,application/json,text/plain" hidden>
+            </div>
+        </div>
+
+        <div class="compare-grid json-grid">
+            <div class="compare-pane json-in-pane">
+                <div class="pane-header">
+                    <div class="pane-title">
+                        <span data-i18n="jsonInput">JSON 输入</span>
+                        <span class="pane-badge" id="jsonInBadge">0</span>
+                    </div>
+                    <div class="pane-actions">
+                        <span class="json-hint" data-i18n="jsonInHint">粘贴，或把 .json / .jsonl 拖进来</span>
+                    </div>
+                </div>
+                <div class="editor-container" id="jsonInEditorWrap">
+                    <textarea id="jsonInput" class="textarea" spellcheck="false"></textarea>
+                </div>
+                <!-- 大文件模式：不把几 MB 的文本交给 CodeMirror，只给摘要 + 开头预览 -->
+                <div class="json-bigfile" id="jsonBigIn" hidden>
+                    <div class="json-bigfile-head">
+                        <div class="json-bigfile-name" id="jsonBigInName">—</div>
+                        <span class="json-bigfile-tag" data-i18n="jsonBigTag">大文件 · 只读预览</span>
+                    </div>
+                    <div class="json-bigfile-meta" id="jsonBigInMeta"></div>
+                    <div class="json-bigfile-acts">
+                        <button type="button" class="btn btn-outline btn-xs" id="jsonBigInPeek" data-i18n="jsonPeek">看开头</button>
+                        <button type="button" class="btn btn-outline btn-xs" id="jsonBigInForce" data-i18n="jsonForceEdit">仍要编辑</button>
+                    </div>
+                    <pre class="json-bigfile-peek" id="jsonBigInPeekPre" hidden></pre>
+                </div>
+            </div>
+
+            <div class="compare-pane json-out-pane">
+                <div class="pane-header">
+                    <div class="pane-title">
+                        <span data-i18n="jsonResult">格式化结果</span>
+                        <span class="pane-badge" id="jsonOutBadge">0</span>
+                    </div>
+                    <div class="pane-actions">
+                        <button type="button" class="btn btn-outline btn-xs" id="jsonTableBtn" data-i18n="jsonTable" aria-pressed="false">表格</button>
+                        <button type="button" class="btn btn-outline btn-xs" id="jsonFold" data-i18n="jsonFold">折叠</button>
+                        <button type="button" class="btn btn-outline btn-xs" id="jsonUnfold" data-i18n="jsonUnfold">展开</button>
+                        <span class="json-timing" id="jsonTiming"></span>
+                    </div>
+                </div>
+                <div class="editor-container" id="jsonOutEditorWrap">
+                    <textarea id="jsonOutput" class="textarea" spellcheck="false"></textarea>
+                </div>
+                <!-- 结果过大：只渲染前一段，全文留着导出 -->
+                <div class="json-preview" id="jsonPreview" hidden>
+                    <pre class="json-preview-pre" id="jsonPreviewPre"></pre>
+                    <div class="json-preview-note" id="jsonPreviewNote"></div>
+                </div>
+                <!-- 单元格详情：小值用 pre，大值 / 容器用只读编辑器 -->
+                <div class="json-cell-modal" id="jsonCellModal" hidden>
+                    <div class="json-cell-modal-box" role="dialog" aria-modal="true" aria-labelledby="jsonCellTitle">
+                        <div class="json-cell-modal-head">
+                            <span class="json-cell-modal-title" id="jsonCellTitle"></span>
+                            <span class="json-cell-modal-meta" id="jsonCellMeta"></span>
+                            <button type="button" class="sheet-cell-pop-close" id="jsonCellClose" aria-label="close">×</button>
+                        </div>
+                        <div class="json-cell-modal-body" id="jsonCellBody">
+                            <pre class="json-cell-pre" id="jsonCellPre"></pre>
+                            <div class="json-cell-editor" id="jsonCellEditorWrap" hidden>
+                                <textarea id="jsonCellEditorText" spellcheck="false"></textarea>
+                            </div>
+                        </div>
+                        <div class="json-cell-modal-foot">
+                            <span class="json-cell-modal-hint" id="jsonCellHint"></span>
+                            <button type="button" class="btn btn-outline" id="jsonCellCopyBtn" data-i18n="jsonCopy">复制</button>
+                            <button type="button" class="btn btn-primary" id="jsonCellDoneBtn" data-i18n="jsonCellDone">关闭</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 表格视图：第一层键摊成表，行虚拟滚动（一屏只渲染几十行） -->
+                <div class="json-table" id="jsonTable" hidden>
+                    <div class="json-table-bar">
+                        <div class="custom-select select-compact json-table-scope" id="jsonTableScope">
+                            <div class="custom-select-trigger" role="button" tabindex="0" aria-haspopup="listbox" aria-expanded="false">
+                                <span class="label" data-i18n="jsonTableScope">检索范围</span>
+                                <span class="json-table-scope-value" id="jsonTableScopeValue" data-i18n="jsonTableFieldAll">全部字段</span>
+                                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                            </div>
+                            <div class="custom-select-options" id="jsonTableScopeOpts"></div>
+                        </div>
+                        <input type="text" class="json-table-search" id="jsonTableQuery" data-i18n-placeholder="jsonTableSearch" placeholder="检索字段值" spellcheck="false">
+                        <span class="json-table-count" id="jsonTableCount"></span>
+                    </div>
+                    <div class="json-table-scroll" id="jsonTableScroll">
+                        <div class="json-table-inner" id="jsonTableInner">
+                            <div class="json-table-head" id="jsonTableHead"></div>
+                            <div class="json-table-body" id="jsonTableBody">
+                                <div class="json-table-spacer" id="jsonTableSpacer"></div>
+                                <div class="json-table-rows" id="jsonTableRows"></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="json-table-empty" id="jsonTableNoMatch" hidden data-i18n="jsonTableNoMatch">没有匹配的行</div>
+                </div>
+                <div class="json-empty" id="jsonEmpty" data-i18n="jsonEmptyHint">左边贴 JSON，这里出结果；Ctrl / ⌘ + Enter 直接跑</div>
+                <div class="json-error" id="jsonError" hidden>
+                    <span class="json-error-mark">!</span>
+                    <div class="json-error-body">
+                        <div class="json-error-title" id="jsonErrorTitle"></div>
+                        <div class="json-error-where" id="jsonErrorWhere"></div>
+                        <code class="json-error-snippet" id="jsonErrorSnippet"></code>
+                    </div>
+                    <button type="button" class="btn btn-outline btn-xs" id="jsonErrorGoto" data-i18n="jsonGoto">定位</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 大文件跑的时候盖一条进度：主线程每片只占几毫秒，界面照样能响应 -->
+        <div class="json-progress" id="jsonProgress" hidden>
+            <span class="json-progress-text" id="jsonProgressText"></span>
+            <div class="json-progress-track"><div class="json-progress-bar" id="jsonProgressBar"></div></div>
+            <button type="button" class="btn btn-outline btn-xs" id="jsonProgressCancel" data-i18n="jsonCancel">取消</button>
+        </div>
+    </section>
+
+    <!-- ================= 数据统计 =================
+         贴一段分隔符表格 → 勾列 → 计数 / 求和 / 均值 / 最值 / 去重 / 标准差，可按某列分组。
+         纯逻辑在 js/stats.js（window.DBXStats），这里只负责把它铺到界面上。 -->
+    <section class="stats-workspace" id="statsWorkspace">
+        <div class="compare-bar">
+            <div class="compare-tabs sql-seg" id="statsDelim">
+                <button type="button" class="compare-tab active" data-delim="auto" data-i18n="sheetDelimAuto">自动</button>
+                <button type="button" class="compare-tab" data-delim="|">|</button>
+                <button type="button" class="compare-tab" data-delim=",">,</button>
+                <button type="button" class="compare-tab" data-delim="&#9;">Tab</button>
+                <button type="button" class="compare-tab" data-delim=";">;</button>
+            </div>
+            <label class="sql-check"><input type="checkbox" id="statsHeader" checked><span data-i18n="sheetHeader">首行为表头</span></label>
+
+            <span class="compare-samples-label" data-i18n="statsSamples">示例</span>
+            <div class="compare-samples" id="statsSamples">
+                <span class="sample-chip" data-sample="orders" data-i18n="statsSampleOrders">订单流水</span>
+                <span class="sample-chip" data-sample="scores" data-i18n="statsSampleScores">成绩单</span>
+            </div>
+
+            <div class="compare-actions">
+                <!-- 工具栏在这页是隐藏的，导入要自带入口；拖进来同样能收（同一套通道） -->
+                <button type="button" class="btn btn-outline" id="statsImport"
+                        data-import-page="navStats" data-i18n="flowImport">导入文件</button>
+                <button type="button" class="btn btn-outline" id="statsCopy" data-i18n="statsCopyResult">复制结果</button>
+                <button type="button" class="btn btn-outline" id="statsClear" data-i18n="clearBtn">清空</button>
+            </div>
+
+            <div class="compare-tip" id="statsTip"></div>
+        </div>
+
+        <div class="sql-options stats-options">
+            <span class="compare-samples-label" data-i18n="statsGroupLabel">分组列</span>
+            <div class="custom-select select-compact" id="statsGroup">
+                <div class="custom-select-trigger" role="button" tabindex="0" aria-haspopup="listbox">
+                    <span class="label">不分组</span>
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                </div>
+                <div class="custom-select-options" role="listbox">
+                    <div class="custom-option selected" data-value="-1" data-i18n="statsGroupNone">不分组</div>
+                </div>
+            </div>
+            <span class="compare-samples-label" data-i18n="statsMetricsLabel">统计方式</span>
+            <div class="stats-rules" id="statsMetrics"></div>
+        </div>
+
+        <div class="compare-grid">
+            <div class="compare-pane">
+                <div class="pane-header">
+                    <div class="pane-title">
+                        <span data-i18n="statsInputTitle">数据</span>
+                    </div>
+                </div>
+                <div class="editor-container">
+                    <!-- CodeMirror 从这上面接管；textarea.textarea 会被样式隐藏掉，这是预期的 -->
+                    <textarea id="statsInput" class="textarea" spellcheck="false"
+                              data-i18n-placeholder="statsPlaceholder"></textarea>
+                </div>
+            </div>
+
+            <div class="compare-pane stats-pane">
+                <div class="pane-header stats-preview-head">
+                    <div class="pane-title">
+                        <span data-i18n="statsPreviewTitle">数据预览</span>
+                        <span class="pane-badge" id="statsPreviewBadge">0 × 0</span>
+                    </div>
+                    <div class="pane-actions">
+                        <!-- 预览里显示哪些列：真实表常二十几列，看统计时只想看几列 -->
+                        <div class="custom-select select-compact stats-cols-pick" id="statsCols">
+                            <div class="custom-select-trigger" role="button" tabindex="0" aria-haspopup="listbox"
+                                 data-i18n-title="statsColsTitle" data-keep-title>
+                                <span class="label" data-i18n="statsColsAll">全部列</span>
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                            </div>
+                            <div class="custom-select-options" role="listbox" id="statsColsOptions"></div>
+                        </div>
+                        <button type="button" class="btn btn-ghost stats-copy-cols" id="statsCopyCols"
+                                data-i18n="statsCopyCols" disabled>复制所选列</button>
+                    </div>
+                </div>
+                <div class="sheet-table-wrap stats-preview-wrap">
+                    <div class="sheet-empty" id="statsPreviewEmpty" data-i18n="statsEmptyNoData">贴一段表格数据，这里实时解析</div>
+                    <table class="sheet-table stats-preview-table" id="statsPreviewTable" hidden></table>
+                </div>
+                <div class="pane-header stats-result-head">
+                    <div class="pane-title">
+                        <span data-i18n="statsResultTitle">统计结果</span>
+                        <span class="pane-badge" id="statsResultBadge"></span>
+                    </div>
+                </div>
+                <div class="sheet-table-wrap stats-result-wrap">
+                    <div class="sheet-empty" id="statsResultEmpty" data-i18n="statsEmptyPickCols">勾选要统计的列</div>
+                    <table class="sheet-table stats-result-table" id="statsResultTable" hidden></table>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================= SQL 分析 =================
+         贴一段分隔符表格，用 SELECT / WHERE / GROUP BY / ORDER BY 查。
+         引擎是自己写的小 SQL 子集（js/sqlrun.js，window.DBXSqlRun），纯 JS、离线、零依赖：
+         宿主沙箱的 CSP 既不放行 wasm 编译（没有 'wasm-unsafe-eval'），也不放行 fetch
+         （connect-src 'none'），duckdb-wasm 那条路进不来——详见 README 的「SQL 分析」一节。 -->
+    <section class="datasql-workspace" id="dataSqlWorkspace">
+        <!-- 一条工具栏装三件事，中间用竖线隔开：
+             ① 怎么读数据（分隔符 / 首行为表头）② 写 SQL 用的快捷语句 ③ 执行动作。
+             原先分两行，加上编辑器一共三层，写语句时眼睛要上下跳 -->
+        <div class="compare-bar datasql-toolbar">
+            <div class="datasql-tool-group">
+                <div class="compare-tabs sql-seg" id="dataSqlDelim">
+                    <button type="button" class="compare-tab active" data-delim="auto" data-i18n="sheetDelimAuto">自动</button>
+                    <button type="button" class="compare-tab" data-delim="|">|</button>
+                    <button type="button" class="compare-tab" data-delim=",">,</button>
+                    <button type="button" class="compare-tab" data-delim="&#9;">Tab</button>
+                    <button type="button" class="compare-tab" data-delim=";">;</button>
+                </div>
+                <label class="sql-check"><input type="checkbox" id="dataSqlHeader" checked><span data-i18n="sheetHeader">首行为表头</span></label>
+                <!-- 没有表头时这里列出「猜出来的列名」，一眼知道 SQL 里该写什么 -->
+                <span class="datasql-names" id="dataSqlNamesHint" hidden></span>
+            </div>
+            <span class="datasql-tool-sep" aria-hidden="true"></span>
+            <div class="datasql-snippets" id="dataSqlSnippets">
+                <span class="sample-chip" data-snippet="all" data-i18n="dataSqlSnipAll">全表</span>
+                <span class="sample-chip" data-snippet="group" data-i18n="dataSqlSnipGroup">分组汇总</span>
+                <span class="sample-chip" data-snippet="distinct" data-i18n="dataSqlSnipDistinct">去重</span>
+                <span class="sample-chip" data-snippet="top" data-i18n="dataSqlSnipTop">前 10 行</span>
+            </div>
+            <!-- 「N × M」贴在右边动作组前面，扫一眼就知道这份数据多大 -->
+            <div class="compare-tip" id="dataSqlTip"></div>
+            <span class="datasql-tool-sep" aria-hidden="true"></span>
+            <div class="datasql-tool-group datasql-tool-end">
+                <button type="button" class="btn btn-ghost datasql-snip-btn" id="dataSqlLoadSql"
+                        data-keep-title data-i18n-title="dataSqlLoadSqlTip"
+                        data-i18n="dataSqlLoadSql">导入 SQL</button>
+                <button type="button" class="btn btn-ghost datasql-snip-btn" id="dataSqlClearSql"
+                        data-keep-title data-i18n-title="dataSqlClearSqlTip"
+                        data-i18n="dataSqlClearSql">清空 SQL</button>
+                <button type="button" class="btn btn-primary datasql-run datasql-run-inline" id="dataSqlRun"
+                        data-keep-title data-i18n-title="dataSqlRunTip" data-i18n="dataSqlRun">运行</button>
+            </div>
+        </div>
+
+        <!-- 查询条：编辑器 + 一行状态（行数 / 耗时 / 取消） -->
+        <div class="datasql-query">
+            <div class="editor-container datasql-sql-editor">
+                <textarea id="dataSqlQuery" class="textarea" spellcheck="false"
+                          data-i18n-placeholder="dataSqlQueryHint"></textarea>
+            </div>
+            <input type="file" id="dataSqlLoadInput" accept=".sql,.txt,text/plain" hidden>
+            <!-- 状态行：跑完写「N 行 · ms」，跑起来放进度条和「取消」 -->
+            <div class="datasql-query-bar">
+                <span class="datasql-status" id="dataSqlStatus"></span>
+                <!-- 进度条：跑起来才出现（长查询一眼能看到在动，不至于以为卡死） -->
+                <div class="datasql-progress" id="dataSqlProgress" hidden>
+                    <div class="datasql-progress-track">
+                        <div class="datasql-progress-fill" id="dataSqlProgressFill"></div>
+                    </div>
+                    <span class="datasql-progress-text" id="dataSqlProgressText"></span>
+                </div>
+                <button type="button" class="btn btn-outline datasql-cancel" id="dataSqlCancel" hidden
+                        data-i18n="dataSqlCancel">取消</button>
+            </div>
+            <div class="datasql-error" id="dataSqlError" hidden></div>
+        </div>
+
+        <!-- 拖这条改 SQL 区高度（双击恢复默认）：长语句不再只有 4 行可见 -->
+        <div class="datasql-resizer" id="dataSqlResizer" role="separator" aria-orientation="horizontal"
+             tabindex="0" data-keep-title data-i18n-title="dataSqlResizeTip"><span></span></div>
+
+        <div class="compare-grid">
+            <div class="compare-pane">
+                <div class="pane-header">
+                    <div class="pane-title">
+                        <span data-i18n="dataSqlSource">数据</span>
+                    </div>
+                    <!-- 源码 / 表格预览：粘贴、导入、改分隔符后一眼看清解析成什么样。
+                         跟着「数据」标题站在最左边——它是这块面板的「看哪一面」，
+                         跟右端那排动作（示例 / 导入 / 清空 / 列类型）不是一类东西，
+                         挤在按钮堆里既分不清归属，也把动作区顶得太满 -->
+                    <div class="compare-tabs datasql-view-tabs" id="dataSqlView">
+                        <button type="button" class="compare-tab active" data-view="text"
+                                data-i18n-title="dataSqlViewTextTip" data-i18n="dataSqlViewText">源码</button>
+                        <button type="button" class="compare-tab" data-view="grid"
+                                data-i18n-title="dataSqlViewGridTip" data-i18n="dataSqlViewGrid">表格</button>
+                    </div>
+                    <!-- 行 × 列：摆在视图切换右边，读起来是「数据 › 看哪一面 › 几个行列」 -->
+                    <span class="pane-badge" id="dataSqlSourceBadge">0 × 0</span>
+                    <div class="pane-actions">
+                        <!-- 示例：原来是一排 chip 飘在顶部那条解析栏里，跟「数据」隔着一整条编辑器，
+                             找起来像另一件事。收成一个选择框，放在数据自己的标题行上 -->
+                        <div class="custom-select select-compact datasql-sample-pick" id="dataSqlSamples">
+                            <div class="custom-select-trigger" role="button" tabindex="0"
+                                 aria-haspopup="listbox" aria-expanded="false">
+                                <span class="label" data-i18n="dataSqlSamples">示例</span>
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+                                     stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                     stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                            </div>
+                            <div class="custom-select-options" role="listbox">
+                                <div class="custom-option" role="option" tabindex="-1"
+                                     data-sample="orders" data-i18n="dataSqlSampleOrders">订单明细</div>
+                                <div class="custom-option" role="option" tabindex="-1"
+                                     data-sample="logs" data-i18n="dataSqlSampleLogs">访问日志</div>
+                                <div class="custom-option" role="option" tabindex="-1"
+                                     data-sample="pipe" data-i18n="dataSqlSamplePipe">管道分隔</div>
+                                <div class="custom-option" role="option" tabindex="-1"
+                                     data-sample="nohead" data-i18n="dataSqlSampleNoHead">无表头</div>
+                            </div>
+                        </div>
+                        <!-- 导入 / 清空都作用在左边这块数据上，就跟在它的标题行里，
+                             不再飘在顶部那条解析设置行的末尾 -->
+                        <button type="button" class="btn btn-outline datasql-data-btn" id="dataSqlImport"
+                                data-import-page="navDataSql" data-keep-title
+                                data-i18n-title="dataSqlImportDataTip" data-i18n="dataSqlImportData">导入数据</button>
+                        <button type="button" class="btn btn-outline datasql-data-btn" id="dataSqlClear"
+                                data-keep-title data-i18n-title="dataSqlClearDataTip"
+                                data-i18n="dataSqlClearData">清空数据</button>
+                        <!-- 每列推断出的 MySQL 类型；点开可以逐个改（推断只是初稿）。
+                             用 outline 跟「导入数据 / 清空数据」同一档，别用 btn-ghost——
+                             浏览器会给 <button> 兜一块系统灰底，看着像「按下没弹起」的方块 -->
+                        <button type="button" class="btn btn-outline datasql-types-btn" id="dataSqlTypesBtn"
+                                data-keep-title data-i18n-title="dataSqlTypesTip">
+                            <span data-i18n="dataSqlTypes">列类型</span>
+                            <span class="datasql-types-count" id="dataSqlTypesCount"></span>
+                        </button>
+                    </div>
+                </div>
+                <div class="editor-container" id="dataSqlTextWrap">
+                    <textarea id="dataSqlInput" class="textarea" spellcheck="false"
+                              data-i18n-placeholder="dataSqlDataPlaceholder"></textarea>
+                </div>
+                <div class="datasql-preview-wrap" id="dataSqlPreviewWrap" hidden>
+                    <div class="datasql-preview-note" id="dataSqlPreviewNote"></div>
+                    <div class="sheet-table-wrap datasql-preview-scroll">
+                        <div class="sheet-empty" id="dataSqlPreviewEmpty" data-i18n="dataSqlPreviewEmpty">还没有数据，贴一段表格就能预览</div>
+                        <table class="sheet-table datasql-preview-table" id="dataSqlPreviewTable" hidden></table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="compare-pane">
+                <div class="pane-header">
+                    <div class="pane-title">
+                        <span data-i18n="dataSqlResult">查询结果</span>
+                        <span class="pane-badge" id="dataSqlRowBadge"></span>
+                    </div>
+                    <!-- 一个框里写好几句时每条一个页签：点一下看那条的结果（只有一条时不显示）。
+                         「复制结果」也挪到这一行——复制的是这张表，就该跟它待在一起 -->
+                    <div class="pane-actions">
+                        <div class="datasql-batch" id="dataSqlBatch" hidden></div>
+                        <button type="button" class="btn btn-outline datasql-data-btn" id="dataSqlCopy"
+                                data-keep-title data-i18n-title="dataSqlCopyTsvTip"
+                                data-i18n="dataSqlCopyTsv">复制结果</button>
+                    </div>
+                </div>
+                <!-- 结果对应的是哪一句：长语句一行省略，指上去看全文 -->
+                <div class="datasql-executed" id="dataSqlExecuted" hidden>
+                    <span class="datasql-executed-label" data-i18n="dataSqlExecutedLabel">已执行</span>
+                    <span class="datasql-executed-sql" id="dataSqlExecutedSql"></span>
+                </div>
+                <div class="sheet-table-wrap datasql-result-wrap">
+                    <div class="sheet-empty" id="dataSqlEmpty" data-i18n="dataSqlEmpty">贴一段表格数据，写一句 SQL</div>
+                    <table class="sheet-table datasql-result-table" id="dataSqlTable" hidden></table>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================= 图片 ↔ Base64 ================= -->
+    <section class="img-workspace" id="imageWorkspace">
+        <div class="compare-bar">
+            <div class="compare-tabs" id="imgModeTabs">
+                <button type="button" class="compare-tab active" data-mode="encode" data-i18n="imgModeEncode">图片转 Base64</button>
+                <button type="button" class="compare-tab" data-mode="decode" data-i18n="imgModeDecode">Base64 转图片</button>
+            </div>
+
+            <div class="compare-actions">
+                <!-- 预览缩放：和图表页同一套控件（缩放只影响看，不改变图片本身的像素） -->
+                <span class="chart-zoom" id="imgZoomBar" hidden>
+                    <button type="button" class="chart-zoom-btn" id="imgZoomOut" data-i18n-title="chartZoomOut">−</button>
+                    <button type="button" class="chart-zoom-btn" id="imgZoomFit" data-i18n-title="chartZoomFit" data-i18n="chartZoomFit">适应</button>
+                    <button type="button" class="chart-zoom-btn chart-zoom-value" id="imgZoomValue" data-i18n-title="chartZoomTip">100%</button>
+                    <button type="button" class="chart-zoom-btn" id="imgZoomIn" data-i18n-title="chartZoomIn">+</button>
+                </span>
+                <button type="button" class="btn btn-outline" id="imgCopy" data-i18n="copyBtn">复制</button>
+                <button type="button" class="btn btn-outline" id="imgExport" data-keep-title data-i18n="imgExport">导出</button>
+                <button type="button" class="btn btn-outline" id="imgClear" data-i18n="clearBtn">清空</button>
+            </div>
+
+            <div class="compare-tip" id="imgTip"></div>
+        </div>
+
+        <div class="sheet-options img-options">
+            <span class="compare-samples-label" data-i18n="imgFormatLabel">输出格式</span>
+            <div class="compare-tabs sql-seg" id="imgFormat">
+                <button type="button" class="compare-tab active" data-format="datauri">DataURI</button>
+                <button type="button" class="compare-tab" data-format="raw" data-i18n="imgFmtRaw">纯 Base64</button>
+                <button type="button" class="compare-tab" data-format="css">CSS</button>
+                <button type="button" class="compare-tab" data-format="html">HTML</button>
+                <button type="button" class="compare-tab" data-format="markdown">Markdown</button>
+            </div>
+            <span class="img-sample-wrap" id="imgSampleWrap">
+                <button type="button" class="sample-chip" id="imgSample" data-i18n="imgSample">示例图片</button>
+            </span>
+            <!-- 解码页：Base64 存成文件时不用再打开编辑器复制，选文件即可 -->
+            <span class="img-import-wrap" id="imgImportWrap" hidden>
+                <button type="button" class="btn btn-outline img-import-btn" id="imgImport" data-i18n="imgImport">导入文件</button>
+                <span class="img-import-tip" data-i18n="imgImportTip">支持 .txt / .b64 / .json，也可以直接拖进来</span>
+            </span>
+            <span class="sheet-hint" id="imgLimitHint" data-i18n="imgLimitHint">单张 ≤ 10 MB · Base64 体积约 +33%</span>
+        </div>
+
+        <div class="sheet-progress img-progress" id="imgProgress" hidden><i id="imgProgressFill"></i></div>
+
+        <div class="compare-grid">
+            <div class="compare-pane">
+                <div class="pane-header">
+                    <div class="pane-title">
+                        <span id="imgInLabel" data-i18n="imgInputTitle">上传或粘贴图片</span>
+                        <span class="pane-badge" id="imgInBadge">—</span>
+                    </div>
+                    <div class="pane-actions">
+                        <button type="button" class="btn btn-outline" id="imgPickTop" data-i18n="imgPick">选择图片</button>
+                    </div>
+                </div>
+
+                <!-- 编码：拖拽 / 粘贴 / 预览都在这一块 -->
+                <div class="img-drop" id="imgDrop">
+                    <div class="img-empty" id="imgEmpty">
+                        <div class="img-empty-icon">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                        </div>
+                        <div class="img-empty-title" data-i18n="imgDropTitle">把图片拖到这里</div>
+                        <button type="button" class="btn btn-primary" id="imgPick" data-i18n="imgPick">选择图片</button>
+                        <div class="img-empty-hint" data-i18n="imgDropHint">也可以 Ctrl / Cmd + V 直接粘贴截图</div>
+                    </div>
+                    <img class="img-preview" id="imgPreview" alt="" data-i18n-title="imgLightboxTip" hidden>
+                    <div class="img-no-preview" id="imgNoPreview" hidden>
+                        <div class="img-no-preview-title" data-i18n="imgNoPreviewTitle">无法预览</div>
+                        <div data-i18n="imgTipHeight">浏览器无法预览该格式，仍然可以复制 / 导出</div>
+                    </div>
+                </div>
+
+                <!-- 解码：贴 Base64 / DataURI -->
+                <div class="editor-container img-input-wrap" id="imgInputWrap" hidden>
+                    <textarea class="img-input" id="imgInput" spellcheck="false"></textarea>
+                </div>
+            </div>
+
+            <div class="compare-pane">
+                <div class="pane-header">
+                    <div class="pane-title">
+                        <span id="imgOutLabel" data-i18n="imgResultTitle">转换结果</span>
+                        <span class="pane-badge" id="imgOutBadge">—</span>
+                    </div>
+                    <div class="pane-actions">
+                        <span class="sheet-size" id="imgOutSize"></span>
+                    </div>
+                </div>
+
+                <div class="editor-container" id="imgOutputWrap">
+                    <textarea class="img-output" id="imgOutput" readonly spellcheck="false"></textarea>
+                </div>
+
+                <div class="img-preview-wrap" id="imgDecodeWrap" hidden>
+                    <img class="img-preview" id="imgDecodeImg" alt="" data-i18n-title="imgLightboxTip">
+                </div>
+            </div>
+        </div>
+
+        <!-- 体积 / 尺寸 / 类型，一行看完 -->
+        <div class="img-meta" id="imgMeta">
+            <span id="imgMetaFile"></span>
+            <span id="imgMetaSize"></span>
+            <span id="imgMetaB64"></span>
+            <span id="imgMetaDims"></span>
+            <span id="imgMetaTrunc" hidden></span>
+        </div>
+
+        <input type="file" id="imgFileInput" accept="image/*" hidden>
+        <!-- 解码页的文本文件（.txt / .b64 / .json）走这里；选到图片会自动切到编码页 -->
+        <input type="file" id="imgTextInput"
+               accept=".txt,.b64,.json,.md,.log,.text,.yaml,.yml,text/plain,application/json,image/*" hidden>
+    </section>
+
+    <!-- ================= 代码生成：JSON / SQL DDL → 多语言模型 ================= -->
+    <section class="code-workspace" id="codeWorkspace">
+        <div class="compare-bar">
+            <div class="compare-tabs" id="codeSourceTabs">
+                <button type="button" class="compare-tab active" data-source="json" data-i18n="genTabJson">JSON 转模型</button>
+                <button type="button" class="compare-tab" data-source="ddl" data-i18n="genTabDdl">SQL DDL 转模型</button>
+            </div>
+
+            <div class="compare-tabs" id="codeLangTabs">
+                <button type="button" class="compare-tab active" data-lang="ts">TypeScript</button>
+                <button type="button" class="compare-tab" data-lang="go">Go</button>
+                <button type="button" class="compare-tab" data-lang="java">Java</button>
+                <button type="button" class="compare-tab" data-lang="python">Python</button>
+            </div>
+
+            <div class="compare-actions">
+                <button type="button" class="btn btn-outline" id="codeCopy" data-i18n="copyBtn">复制</button>
+                <button type="button" class="btn btn-outline" id="codeExport" data-keep-title data-i18n="genExport">导出</button>
+                <button type="button" class="btn btn-outline" id="codeClear" data-i18n="clearBtn">清空</button>
+            </div>
+
+            <div class="compare-tip" id="codeTip"></div>
+        </div>
+
+        <div class="sheet-options code-options">
+            <span class="compare-samples-label" data-i18n="genRootLabel">根类型名</span>
+            <input id="codeRoot" class="code-root-input" spellcheck="false" autocomplete="off" data-i18n-placeholder="genRootPlaceholder">
+            <span class="compare-samples-label" data-i18n="genSamples">示例</span>
+            <span class="code-sample-group" id="codeJsonSamples">
+                <button type="button" class="sample-chip" data-sample="user" data-i18n="genSampleUser">用户信息</button>
+                <button type="button" class="sample-chip" data-sample="order" data-i18n="genSampleOrder">订单</button>
+                <button type="button" class="sample-chip" data-sample="api" data-i18n="genSampleApi">接口响应</button>
+            </span>
+            <span class="code-sample-group is-hidden" id="codeDdlSamples">
+                <button type="button" class="sample-chip" data-sample="user" data-i18n="genSampleDdl">用户表 DDL</button>
+            </span>
+        </div>
+
+        <div class="compare-grid">
+            <div class="compare-pane">
+                <div class="pane-header">
+                    <div class="pane-title">
+                        <span id="codeInLabel" data-i18n="genInputJsonTitle">JSON 示例</span>
+                        <span class="pane-badge" id="codeInBadge">—</span>
+                    </div>
+                    <div class="pane-actions">
+                        <button type="button" class="btn btn-outline" id="codeImport" data-import-page="navCodegen" data-i18n="flowImport">导入文件</button>
+                    </div>
+                </div>
+                <div class="editor-container">
+                    <textarea id="codeInput" class="code-input" spellcheck="false" data-i18n-placeholder="genPlaceholderJson"></textarea>
+                </div>
+            </div>
+
+            <div class="compare-pane">
+                <div class="pane-header">
+                    <div class="pane-title">
+                        <span data-i18n="genOutputTitle">生成结果</span>
+                        <span class="pane-badge" id="codeOutBadge">TypeScript</span>
+                    </div>
+                    <div class="pane-actions"><span class="sheet-size" id="codeOutSize"></span></div>
+                </div>
+                <div class="editor-container">
+                    <textarea id="codeOutput" class="code-output" readonly spellcheck="false" data-i18n-placeholder="genEmpty"></textarea>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================= JSON 查询 / JSON Schema 校验 ================= -->
+    <section class="query-workspace" id="queryWorkspace">
+        <div class="compare-bar">
+            <div class="compare-tabs" id="queryTabs">
+                <button type="button" class="compare-tab active" data-tab="path" data-i18n="qTabPath">JSON 查询</button>
+                <button type="button" class="compare-tab" data-tab="schema" data-i18n="qTabSchema">Schema 校验</button>
+            </div>
+
+            <div class="compare-actions">
+                <button type="button" class="btn btn-outline" id="queryImport" data-import-page="navQuery" data-i18n="flowImport">导入文件</button>
+                <button type="button" class="btn btn-outline" id="queryCopy" data-i18n="copyBtn">复制</button>
+                <button type="button" class="btn btn-outline" id="queryClear" data-i18n="clearBtn">清空</button>
+            </div>
+
+            <div class="compare-tip" id="queryTip"></div>
+        </div>
+
+        <!-- 子页 1：JSONPath / jq 表达式 -->
+        <div class="query-sub active" id="queryPathPane">
+            <div class="sheet-options">
+                <span class="compare-samples-label" data-i18n="qExprLabel">表达式</span>
+                <input id="queryExpr" class="query-expr-input" spellcheck="false" autocomplete="off" data-i18n-placeholder="qExprPlaceholder">
+                <span class="compare-samples-label" data-i18n="qSamplesLabel">示例</span>
+                <span class="compare-samples" id="querySamples"></span>
+                <span class="sheet-hint" id="queryHint"></span>
+            </div>
+
+            <div class="compare-grid">
+                <div class="compare-pane">
+                    <div class="pane-header">
+                        <div class="pane-title">
+                            <span data-i18n="qDataTitle">JSON 数据</span>
+                            <span class="pane-badge" id="queryInBadge">—</span>
+                        </div>
+                    </div>
+                    <div class="editor-container">
+                        <textarea id="queryInput" class="textarea" spellcheck="false" data-i18n-placeholder="qInputPlaceholder"></textarea>
+                    </div>
+                </div>
+
+                <div class="compare-pane">
+                    <div class="pane-header">
+                        <div class="pane-title">
+                            <span data-i18n="qResultTitle">查询结果</span>
+                            <span class="pane-badge" id="queryOutBadge">0</span>
+                        </div>
+                        <div class="pane-actions"><span class="sheet-size" id="queryOutSize"></span></div>
+                    </div>
+                    <div class="editor-container">
+                        <textarea id="queryOutput" class="textarea" readonly spellcheck="false" data-i18n-placeholder="qEmpty"></textarea>
+                    </div>
+                    <div class="query-paths" id="queryPaths" hidden></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 子页 2：JSON Schema 校验 -->
+        <div class="query-sub" id="querySchemaPane">
+            <div class="sheet-options">
+                <button type="button" class="btn btn-primary" id="schRun" data-i18n="qSchRun">校验</button>
+                <button type="button" class="btn btn-outline" id="schInfer" data-i18n="qSchInfer">生成 Schema</button>
+                <span class="compare-samples-label" data-i18n="cmpSamples">示例</span>
+                <span class="compare-samples" id="schSamples">
+                    <button type="button" class="sample-chip" data-sample="user" data-i18n="cmpSampleUser">用户信息</button>
+                    <button type="button" class="sample-chip" data-sample="api" data-i18n="cmpSampleApi">API响应</button>
+                </span>
+                <span class="sheet-hint" id="schHint"></span>
+            </div>
+
+            <div class="compare-grid">
+                <div class="compare-pane">
+                    <div class="pane-header">
+                        <div class="pane-title">
+                            <span data-i18n="qSchDataTitle">待校验数据</span>
+                            <span class="pane-badge" id="schDataBadge">—</span>
+                        </div>
+                    </div>
+                    <div class="editor-container">
+                        <textarea id="schData" class="textarea" spellcheck="false" data-i18n-placeholder="qSchDataPlaceholder"></textarea>
+                    </div>
+                </div>
+
+                <div class="compare-pane">
+                    <div class="pane-header">
+                        <div class="pane-title">
+                            <span data-i18n="qSchSchemaTitle">JSON Schema</span>
+                            <span class="pane-badge" id="schSchemaBadge">—</span>
+                        </div>
+                    </div>
+                    <div class="editor-container">
+                        <textarea id="schSchema" class="textarea" spellcheck="false" data-i18n-placeholder="qSchSchemaPlaceholder"></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <div class="query-errors" id="schErrors" hidden></div>
+        </div>
+    </section>
+
+    <!-- ================= 转义工具集 ================= -->
+    <section class="esc-workspace" id="escWorkspace">
+        <div class="compare-bar">
+            <div class="compare-tabs sql-seg" id="escDirTabs">
+                <button type="button" class="compare-tab active" data-dir="encode" data-i18n="escEncode">编码</button>
+                <button type="button" class="compare-tab" data-dir="decode" data-i18n="escDecode">解码</button>
+            </div>
+
+            <div class="compare-samples" id="escKinds"></div>
+
+            <button type="button" class="btn btn-outline esc-flip" id="escFlip" data-i18n="escFlip">对调</button>
+
+            <div class="compare-actions">
+                <button type="button" class="btn btn-outline" id="escImport" data-import-page="navEscape" data-i18n="flowImport">导入文件</button>
+                <button type="button" class="btn btn-outline" id="escCopy" data-i18n="copyBtn">复制</button>
+                <button type="button" class="btn btn-outline" id="escClear" data-i18n="clearBtn">清空</button>
+            </div>
+
+            <div class="compare-tip" id="escTip"></div>
+        </div>
+
+        <div class="compare-grid">
+            <div class="compare-pane">
+                <div class="pane-header">
+                    <div class="pane-title">
+                        <span data-i18n="escInputTitle">原文</span>
+                        <span class="pane-badge" id="escInBadge">—</span>
+                    </div>
+                </div>
+                <div class="editor-container">
+                    <textarea id="escInput" class="textarea" spellcheck="false" data-i18n-placeholder="escInputPlaceholder"></textarea>
+                </div>
+            </div>
+
+            <div class="compare-pane">
+                <div class="pane-header">
+                    <div class="pane-title">
+                        <span id="escOutTitle" data-i18n="escOutputTitle">结果</span>
+                        <span class="pane-badge" id="escOutBadge">URL</span>
+                    </div>
+                    <div class="pane-actions"><span class="sheet-size" id="escOutSize"></span></div>
+                </div>
+                <div class="editor-container">
+                    <textarea id="escOutput" class="textarea" readonly spellcheck="false" data-i18n-placeholder="escEmpty"></textarea>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================= 字节转换 ================= -->
+    <section class="bytes-workspace" id="bytesWorkspace">
+        <div class="compare-bar">
+            <div class="sql-options">
+                <span class="compare-samples-label" data-i18n="bytesDecimals">小数位</span>
+                <div class="custom-select select-compact bytes-decimals" id="bytesDecimals" data-value="2">
+                    <div class="custom-select-trigger" role="button" tabindex="0" aria-haspopup="listbox">
+                        <span class="label">2</span>
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                    </div>
+                    <div class="custom-select-options" role="listbox">
+                        <div class="custom-option" data-value="0">0</div>
+                        <div class="custom-option" data-value="1">1</div>
+                        <div class="custom-option selected" data-value="2">2</div>
+                        <div class="custom-option" data-value="3">3</div>
+                        <div class="custom-option" data-value="4">4</div>
+                        <div class="custom-option" data-value="6">6</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="compare-actions">
+                <button type="button" class="btn btn-outline" id="bytesImport" data-import-page="navBytes" data-i18n="flowImport">导入文件</button>
+                <button type="button" class="btn btn-outline" id="bytesCopy" data-i18n="copyBtn">复制</button>
+                <button type="button" class="btn btn-outline" id="bytesClear" data-i18n="clearBtn">清空</button>
+            </div>
+
+            <div class="compare-tip" id="bytesTip"></div>
+        </div>
+
+        <div class="compare-grid">
+            <div class="compare-pane">
+                <div class="pane-header">
+                    <div class="pane-title">
+                        <span data-i18n="bytesInputTitle">字节数 / 字节序列</span>
+                        <span class="pane-badge" id="bytesInBadge">—</span>
+                    </div>
+                </div>
+                <div class="editor-container">
+                    <textarea id="bytesInput" class="textarea" spellcheck="false" data-i18n-placeholder="bytesInputPlaceholder"></textarea>
+                </div>
+            </div>
+
+            <div class="compare-pane">
+                <div class="pane-header">
+                    <div class="pane-title">
+                        <span data-i18n="bytesOutputTitle">换算结果</span>
+                        <span class="pane-badge" id="bytesOutBadge">B</span>
+                    </div>
+                    <div class="pane-actions"><span class="sheet-size" id="bytesOutSize"></span></div>
+                </div>
+                <div class="bytes-panel" id="bytesPanel">
+                    <div class="bytes-summary">
+                        <div class="bytes-figure">
+                            <button type="button" class="bytes-value" data-copy-id="bytesExactValue" data-i18n-title="bytesCopyValue">
+                                <strong id="bytesExactValue">—</strong>
+                                <span data-i18n="bytesExact">精确值</span>
+                            </button>
+                            <button type="button" class="bytes-value-copy" data-copy-id="bytesExactValue" data-i18n-title="bytesCopyValue" data-i18n="copyBtn">复制</button>
+                        </div>
+                        <div class="bytes-figure">
+                            <button type="button" class="bytes-value" data-copy-id="bytesHuman1000" data-i18n-title="bytesCopyValue">
+                                <strong id="bytesHuman1000">—</strong>
+                                <span data-i18n="bytesUnits1000">1000 进制</span>
+                            </button>
+                            <button type="button" class="bytes-value-copy" data-copy-id="bytesHuman1000" data-i18n-title="bytesCopyValue" data-i18n="copyBtn">复制</button>
+                        </div>
+                        <div class="bytes-figure">
+                            <button type="button" class="bytes-value" data-copy-id="bytesHuman1024" data-i18n-title="bytesCopyValue">
+                                <strong id="bytesHuman1024">—</strong>
+                                <span data-i18n="bytesUnits1024">1024 进制</span>
+                            </button>
+                            <button type="button" class="bytes-value-copy" data-copy-id="bytesHuman1024" data-i18n-title="bytesCopyValue" data-i18n="copyBtn">复制</button>
+                        </div>
+                    </div>
+                    <table class="bytes-table" id="bytesTable"></table>
+                    <div class="bytes-forms" id="bytesForms"></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================= 时间转换 ================= -->
+    <section class="time-workspace" id="timeWorkspace">
+        <div class="time-quick">
+            <div class="time-quick-title" data-i18n="timeQuick">快捷操作</div>
+            <div class="time-quick-actions" id="timeQuickActions">
+                <button type="button" class="time-quick-btn" data-quick="now" data-i18n="timeQuickNow">当前时间</button>
+                <button type="button" class="time-quick-btn" data-quick="today" data-i18n="timeQuickToday">今天开始</button>
+                <button type="button" class="time-quick-btn" data-quick="yesterday" data-i18n="timeQuickYesterday">昨天</button>
+                <button type="button" class="time-quick-btn" data-quick="week" data-i18n="timeQuickWeek">本周开始</button>
+                <button type="button" class="time-quick-btn" data-quick="month" data-i18n="timeQuickMonth">本月开始</button>
+            </div>
+        </div>
+
+        <div class="compare-bar">
+            <div class="sql-options time-options">
+                <span class="compare-samples-label" data-i18n="timeRules">输出格式</span>
+                <div class="time-rules" id="timeRules"></div>
+            </div>
+
+            <div class="compare-actions">
+                <button type="button" class="btn btn-outline" id="timeImport" data-import-page="navTime" data-i18n="flowImport">导入文件</button>
+                <button type="button" class="btn btn-primary" id="timeRun" data-i18n="timeRun">批量转换</button>
+                <button type="button" class="btn btn-outline" id="timeCopy" data-i18n="copyBtn">复制</button>
+                <button type="button" class="btn btn-outline" id="timeClear" data-i18n="clearBtn">清空</button>
+            </div>
+
+            <div class="compare-tip" id="timeTip"></div>
+        </div>
+
+        <div class="compare-grid">
+            <div class="compare-pane">
+                <div class="pane-header">
+                    <div class="pane-title">
+                        <span data-i18n="timeInputTitle">时间值</span>
+                        <span class="pane-badge" id="timeInBadge">—</span>
+                    </div>
+                </div>
+                <div class="editor-container">
+                    <textarea id="timeInput" class="textarea" spellcheck="false" data-i18n-placeholder="timeInputPlaceholder"></textarea>
+                </div>
+            </div>
+
+            <div class="compare-pane">
+                <div class="pane-header">
+                    <div class="pane-title">
+                        <span data-i18n="timeOutputTitle">转换结果</span>
+                        <span class="pane-badge" id="timeOutBadge"></span>
+                    </div>
+                    <div class="pane-actions"><span class="sheet-size" id="timeOutSize"></span></div>
+                </div>
+                <div class="time-panel" id="timePanel"></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================= JSON 转图表 ================= -->
+    <section class="chart-workspace" id="chartWorkspace">
+        <div class="compare-bar">
+            <div class="sql-options chart-options">
+                <span class="compare-samples-label" data-i18n="chartSize">尺寸</span>
+                <input type="text" inputmode="numeric" class="chart-size-input" id="chartWidth" value="700"
+                       spellcheck="false" autocomplete="off" data-i18n-title="chartWidthTitle" aria-label="width">
+                <span class="chart-size-x">×</span>
+                <input type="text" inputmode="numeric" class="chart-size-input" id="chartHeight" value="400"
+                       spellcheck="false" autocomplete="off" data-i18n-title="chartHeightTitle" aria-label="height">
+                <button type="button" class="chart-size-reset" id="chartResetSize"
+                        data-i18n-title="chartSizeReset" data-i18n="chartSizeReset">重置宽高</button>
+                <span class="compare-samples-label" data-i18n="chartTypeLabel">类型</span>
+                <div class="custom-select select-compact" id="chartType" data-value="auto"
+                     data-i18n-title="chartTypeOverride">
+                    <div class="custom-select-trigger" role="button" tabindex="0" aria-haspopup="listbox">
+                        <span class="label">自动</span>
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                    </div>
+                    <div class="custom-select-options" role="listbox">
+                        <div class="custom-option selected" data-value="auto" data-i18n="chartTypeAuto">自动</div>
+                        <div class="custom-option" data-value="line" data-i18n="chartTypeLine">折线</div>
+                        <div class="custom-option" data-value="bar" data-i18n="chartTypeBar">柱状</div>
+                        <div class="custom-option" data-value="area" data-i18n="chartTypeArea">面积</div>
+                        <div class="custom-option" data-value="pie" data-i18n="chartTypePie">饼图</div>
+                        <div class="custom-option" data-value="scatter" data-i18n="chartTypeScatter">散点</div>
+                    </div>
+                </div>
+                <!-- 像素比：决定导出 PNG 的实际像素（尺寸 × 倍率），不影响画布上看到的大小 -->
+                <span class="compare-samples-label" data-i18n="chartScaleLabel">像素比</span>
+                <div class="custom-select select-compact chart-scale-select" id="chartScale" data-value="1"
+                     data-i18n-title="chartScaleTip">
+                    <div class="custom-select-trigger" role="button" tabindex="0" aria-haspopup="listbox">
+                        <span class="label">1x</span>
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                    </div>
+                    <div class="custom-select-options" role="listbox">
+                        <div class="custom-option selected" data-value="1" data-label="1x">1x<span class="chart-opt-size">700 × 400</span></div>
+                        <div class="custom-option" data-value="2" data-label="2x">2x<span class="chart-opt-size">1400 × 800</span></div>
+                        <div class="custom-option" data-value="3" data-label="3x">3x<span class="chart-opt-size">2100 × 1200</span></div>
+                    </div>
+                </div>
+                <!-- 一份 JSON 里找到多个 option 时才出现，让用户挑一个（shadcn 风格下拉） -->
+                <span class="chart-pick" id="chartPickWrap" hidden>
+                    <span class="compare-samples-label" data-i18n="chartPickLabel">图表</span>
+                    <div class="custom-select select-compact chart-pick-select" id="chartPick" data-value="0"
+                         data-i18n-title="chartPickTitle">
+                        <div class="custom-select-trigger" role="button" tabindex="0" aria-haspopup="listbox">
+                            <span class="label">—</span>
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                        </div>
+                        <div class="custom-select-options" id="chartPickOptions" role="listbox"></div>
+                    </div>
+                </span>
+            </div>
+
+            <div class="compare-actions">
+                <span class="chart-zoom" id="chartZoomBar" hidden>
+                    <button type="button" class="chart-zoom-btn" id="chartZoomOut" data-i18n-title="chartZoomOut">−</button>
+                    <button type="button" class="chart-zoom-btn" id="chartZoomFit" data-i18n-title="chartZoomFit" data-i18n="chartZoomFit">适应</button>
+                    <button type="button" class="chart-zoom-btn chart-zoom-value" id="chartZoomValue" data-i18n-title="chartZoomTip">100%</button>
+                    <button type="button" class="chart-zoom-btn" id="chartZoomIn" data-i18n-title="chartZoomIn">+</button>
+                </span>
+                <button type="button" class="btn btn-outline" id="chartPreviewBtn" hidden
+                        data-i18n-title="chartPreviewTip" data-i18n="chartPreview">放大查看</button>
+                <button type="button" class="btn btn-outline" id="chartExportPng" data-keep-title data-i18n="chartExportPng">导出 PNG</button>
+                <button type="button" class="btn btn-outline" id="chartExportSvg" data-i18n="chartExportSvg">导出 SVG</button>
+                <button type="button" class="btn btn-outline" id="chartClear" data-i18n="clearBtn">清空</button>
+            </div>
+
+            <div class="compare-tip" id="chartTip"></div>
+        </div>
+
+        <div class="compare-grid">
+            <div class="compare-pane">
+                <div class="pane-header">
+                    <div class="pane-title">
+                        <span data-i18n="chartInputTitle">ECharts option / 数据</span>
+                        <span class="pane-badge" id="chartInBadge">JSON</span>
+                    </div>
+                    <div class="pane-actions">
+                        <button type="button" class="btn btn-outline" id="chartImport" data-import-page="navChart" data-i18n="flowImport">导入文件</button>
+                        <button type="button" class="btn btn-outline chart-sample-btn" id="chartSample" data-i18n="chartSample">示例</button>
+                    </div>
+                </div>
+                <div class="editor-container">
+                    <textarea id="chartInput" class="textarea" spellcheck="false" data-i18n-placeholder="chartInputPlaceholder"></textarea>
+                </div>
+            </div>
+
+            <div class="compare-pane">
+                <div class="pane-header">
+                    <div class="pane-title">
+                        <span data-i18n="chartPreviewTitle">预览</span>
+                        <span class="pane-badge" id="chartOutBadge">—</span>
+                    </div>
+                    <div class="pane-actions"><span class="sheet-size" id="chartOutSize"></span></div>
+                </div>
+                <div class="chart-stage" id="chartStage">
+                    <div class="chart-canvas" id="chartCanvas"></div>
+                    <div class="chart-empty" id="chartEmpty" data-i18n="chartTipIdle">贴一段 JSON，右边就出图</div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================= 二维码：生成 / 解码 ================= -->
+    <section class="qr-workspace" id="qrWorkspace">
+        <div class="compare-bar">
+            <div class="compare-tabs" id="qrModeTabs">
+                <button type="button" class="compare-tab active" data-qr-mode="encode" data-i18n="qrModeGen">生成</button>
+                <button type="button" class="compare-tab" data-qr-mode="decode" data-i18n="qrModeScan">解码</button>
+            </div>
+
+            <div class="compare-actions">
+                <!-- 解码模式：一次选多张，或直接粘贴截图 -->
+                <button type="button" class="btn btn-outline" id="qrScanPickTop" data-i18n="qrScanChoose" hidden>选择图片</button>
+                <button type="button" class="btn btn-outline" id="qrScanCopyAll" data-i18n="qrScanCopyAll" hidden>复制全部</button>
+                <button type="button" class="btn btn-outline" id="qrDownloadAll"
+                        data-i18n-title="qrDownloadAllTip" data-i18n="qrDownloadAll">全部导出</button>
+                <button type="button" class="btn btn-primary" id="qrGenBtn" data-i18n="qrGenBtn">生成二维码</button>
+                <button type="button" class="btn btn-outline" id="qrClear" data-i18n="clearBtn">清空</button>
+            </div>
+
+            <div class="compare-tip" id="qrTip"></div>
+        </div>
+
+        <!-- 参数：只服务生成模式，切到解码时整行收起 -->
+        <div class="sheet-options qr-options" id="qrOptions">
+            <span class="compare-samples-label" data-i18n="qrSplit">拆分</span>
+            <div class="compare-tabs sql-seg qr-seg" id="qrSplit">
+                <button type="button" class="compare-tab active" data-split="line" data-i18n="qrSplitLine">一行一个</button>
+                <button type="button" class="compare-tab" data-split="whole" data-i18n="qrSplitWhole">整段一个</button>
+            </div>
+            <span class="compare-samples-label" data-i18n="qrSize">尺寸</span>
+            <input type="text" inputmode="numeric" class="qr-num" id="qrSize" value="256"
+                   spellcheck="false" autocomplete="off" data-i18n-title="qrSizeTip" aria-label="size">
+            <span class="compare-samples-label" data-i18n="qrEcc">纠错</span>
+            <div class="compare-tabs sql-seg qr-seg" id="qrEcc">
+                <button type="button" class="compare-tab" data-ecc="L" data-i18n-title="qrEccL">L</button>
+                <button type="button" class="compare-tab active" data-ecc="M" data-i18n-title="qrEccM">M</button>
+                <button type="button" class="compare-tab" data-ecc="Q" data-i18n-title="qrEccQ">Q</button>
+                <button type="button" class="compare-tab" data-ecc="H" data-i18n-title="qrEccH">H</button>
+            </div>
+            <span class="compare-samples-label" data-i18n="qrMargin">边距</span>
+            <input type="text" inputmode="numeric" class="qr-num" id="qrMargin" value="2"
+                   spellcheck="false" autocomplete="off" data-i18n-title="qrMarginTip" aria-label="margin">
+            <span class="compare-samples-label" data-i18n="qrFg">前景色</span>
+            <span class="qr-color">
+                <input type="color" class="qr-color-picker" id="qrFgPicker" value="#000000" aria-label="foreground">
+                <input type="text" class="qr-color-input" id="qrFg" value="#000000"
+                       spellcheck="false" autocomplete="off" aria-label="foreground hex">
+            </span>
+            <span class="compare-samples-label" data-i18n="qrBg">背景色</span>
+            <span class="qr-color">
+                <input type="color" class="qr-color-picker" id="qrBgPicker" value="#ffffff" aria-label="background">
+                <input type="text" class="qr-color-input" id="qrBg" value="#ffffff"
+                       spellcheck="false" autocomplete="off" aria-label="background hex">
+            </span>
+            <span class="compare-samples-label" data-i18n="qrFormat">格式</span>
+            <div class="compare-tabs sql-seg qr-seg" id="qrFormat">
+                <button type="button" class="compare-tab active" data-format="png">PNG</button>
+                <button type="button" class="compare-tab" data-format="svg">SVG</button>
+            </div>
+            <span class="compare-samples-label" data-i18n="qrIcon">中心图标</span>
+            <span class="qr-icon">
+                <img class="qr-icon-thumb" id="qrIconThumb" alt="" hidden>
+                <button type="button" class="qr-icon-btn" id="qrIconPick"
+                        data-i18n-title="qrIconTip" data-i18n="qrIconPick">上传图标</button>
+                <button type="button" class="qr-icon-btn" id="qrIconClear" data-i18n="qrIconNone" hidden>移除图标</button>
+            </span>
+        </div>
+
+        <!-- ---------- 生成 ---------- -->
+        <div class="compare-grid" id="qrGenGrid">
+            <div class="compare-pane">
+                <div class="pane-header">
+                    <div class="pane-title">
+                        <span data-i18n="qrInputTitle">待生成内容</span>
+                        <span class="pane-badge" id="qrInBadge">—</span>
+                    </div>
+                    <div class="pane-actions">
+                        <button type="button" class="btn btn-outline" id="qrImport" data-import-page="navQr"
+                                data-i18n="flowImport">导入文件</button>
+                        <button type="button" class="btn btn-outline chart-sample-btn" id="qrSample"
+                                data-i18n="chartSample">示例</button>
+                    </div>
+                </div>
+                <div class="editor-container">
+                    <textarea id="qrInput" class="textarea" spellcheck="false"
+                              data-i18n-placeholder="qrInputPlaceholder"></textarea>
+                </div>
+            </div>
+
+            <div class="compare-pane">
+                <div class="pane-header">
+                    <div class="pane-title">
+                        <span data-i18n="qrOutputTitle">生成结果</span>
+                        <span class="pane-badge" id="qrOutBadge"></span>
+                    </div>
+                    <div class="pane-actions"><span class="sheet-size" id="qrOutSize"></span></div>
+                </div>
+                <div class="qr-grid" id="qrGrid"></div>
+                <div class="qr-empty" id="qrEmpty" data-i18n="qrResultEmpty">左边贴内容，右边出码</div>
+            </div>
+        </div>
+
+        <!-- ---------- 解码 ---------- -->
+        <div class="compare-grid" id="qrScanGrid" hidden>
+            <div class="compare-pane">
+                <div class="pane-header">
+                    <div class="pane-title">
+                        <span data-i18n="qrScanTitle">上传或粘贴图片</span>
+                        <span class="pane-badge" id="qrScanBadge">—</span>
+                    </div>
+                </div>
+                <div class="qr-drop" id="qrDrop">
+                    <button type="button" class="btn btn-primary" id="qrPick" data-i18n="qrScanChoose">选择图片</button>
+                    <div class="qr-drop-title" data-i18n="qrScanDrop">或把图片拖到这里</div>
+                    <div class="qr-drop-hint" data-i18n="qrScanHint">支持直接粘贴截图，可一次多张</div>
+                </div>
+                <div class="qr-queue" id="qrScanQueue"></div>
+            </div>
+
+            <div class="compare-pane">
+                <div class="pane-header">
+                    <div class="pane-title">
+                        <span data-i18n="qrScanResultTitle">解码结果</span>
+                        <span class="pane-badge" id="qrScanOutBadge"></span>
+                    </div>
+                </div>
+                <div class="qr-result" id="qrScanResult"></div>
+                <div class="qr-empty" id="qrScanEmpty" data-i18n="qrScanEmpty">解码结果会显示在这里</div>
+            </div>
+        </div>
+
+        <input type="file" id="qrScanInput" accept="image/*" multiple hidden>
+        <!-- 图标选择框不能加 hidden：部分 WebView 里对 display:none 的 file input
+             调 .click() 不会弹选择框，只能是「视觉隐藏但留着盒子」 -->
+        <input type="file" id="qrIconInput" class="qr-hidden-input" accept="image/*" tabindex="-1">
+    </section>
+</main>
+
+<!-- 单张导出面板：格式 / 尺寸 / 文件名三样都当场定，回车即导出 -->
+<div class="qr-export-mask" id="qrExportMask" hidden>
+    <div class="qr-export-card" role="dialog" aria-modal="true" aria-labelledby="qrExportHead">
+        <div class="qr-export-head">
+            <span class="qr-export-title" id="qrExportHead" data-i18n="qrExportTitle">导出二维码</span>
+            <button type="button" class="qr-export-close" id="qrExportClose"
+                    data-i18n-title="qrExportCancel" aria-label="close">×</button>
+        </div>
+        <div class="qr-export-row">
+            <span class="qr-export-label" data-i18n="qrExportName">文件名</span>
+            <span class="qr-export-file">
+                <input type="text" class="qr-export-input" id="qrExportName" spellcheck="false"
+                       autocomplete="off" data-i18n-title="qrExportNameTip">
+                <span class="qr-export-ext" id="qrExportExt">.png</span>
+            </span>
+        </div>
+        <div class="qr-export-row">
+            <span class="qr-export-label" data-i18n="qrFormat">格式</span>
+            <div class="compare-tabs sql-seg qr-seg" id="qrExportFormat">
+                <button type="button" class="compare-tab active" data-export-format="png">PNG</button>
+                <button type="button" class="compare-tab" data-export-format="svg">SVG</button>
+            </div>
+        </div>
+        <div class="qr-export-row">
+            <span class="qr-export-label" data-i18n="qrSize">尺寸</span>
+            <div class="compare-tabs sql-seg qr-seg" id="qrExportSizeChips">
+                <button type="button" class="compare-tab" data-export-size="256">256</button>
+                <button type="button" class="compare-tab" data-export-size="512">512</button>
+                <button type="button" class="compare-tab" data-export-size="1024">1024</button>
+            </div>
+            <input type="text" inputmode="numeric" class="qr-num" id="qrExportSize" value="256"
+                   spellcheck="false" autocomplete="off" aria-label="export size">
+        </div>
+        <div class="qr-export-note" id="qrExportNote"></div>
+        <div class="qr-export-foot">
+            <button type="button" class="btn btn-outline" id="qrExportCancel" data-i18n="qrExportCancel">取消</button>
+            <button type="button" class="btn btn-primary" id="qrExportOk" data-i18n="qrExportDo">导出</button>
+        </div>
+    </div>
+</div>
+
+<!-- 导航设置面板：调整顺序 / 置顶 / 导航条吸顶 -->
+<div class="nv-mask" id="navPanelMask" hidden>
+    <div class="nv-card" role="dialog" aria-modal="true" aria-labelledby="navPanelTitle">
+        <div class="nv-head">
+            <span class="nv-title" id="navPanelTitle" data-i18n="navPanelTitle">导航设置</span>
+            <button type="button" class="nv-close" id="navPanelClose"
+                    data-i18n-title="navClose" aria-label="close">×</button>
+        </div>
+        <p class="nv-hint" data-i18n="navPanelHint">拖动或用箭头调整顺序；置顶的项排在最前，窗口变窄也不会被收进「更多」。</p>
+        <label class="nv-switch-row">
+            <span class="nv-switch-text">
+                <span data-i18n="navSticky">导航条吸顶</span>
+                <small data-i18n="navStickyHint">内容滚动时导航条固定在窗口顶部</small>
+            </span>
+            <input type="checkbox" class="nv-switch" id="navStickyToggle">
+        </label>
+        <ul class="nv-list" id="navPanelList"></ul>
+        <div class="nv-foot">
+            <button type="button" class="btn btn-outline" id="navPanelReset" data-i18n="navReset">恢复默认</button>
+            <button type="button" class="btn btn-primary" id="navPanelDone" data-i18n="navDone">完成</button>
+        </div>
+    </div>
+</div>
+
+<div id="toastContainer" class="toast-container"></div>
+
+<!-- 图标按钮的悬浮提示：宿主 WebView 里原生 title 气泡经常不出现（或被宿主的英文提示占掉），
+     所有 [data-tip] 元素统一用它，文案取 data-tip，没写就取 aria-label -->
+<div class="tip" id="tip" role="tooltip" hidden></div>
+
+
+<!-- 图片灯箱：点预览图放大看细节。滚轮 / 双击 / 按钮缩放，Esc 或点背景关掉。
+     缩放只改显示，不碰图片本身的像素 -->
+<div class="img-lightbox" id="imgLightbox" hidden>
+    <div class="img-lightbox-bar">
+        <span class="img-lightbox-name" id="imgLightboxName" hidden></span>
+        <span class="img-lightbox-zoom" id="imgLightboxZoom">100%</span>
+        <button type="button" class="img-lightbox-btn" id="imgLightboxOut"
+                data-i18n-title="chartZoomOut">−</button>
+        <button type="button" class="img-lightbox-btn" id="imgLightboxFit"
+                data-i18n-title="chartZoomFit" data-i18n="chartZoomFit">适应</button>
+        <button type="button" class="img-lightbox-btn" id="imgLightboxActual"
+                data-i18n-title="imgLightboxActual">1:1</button>
+        <button type="button" class="img-lightbox-btn" id="imgLightboxIn"
+                data-i18n-title="chartZoomIn">+</button>
+        <button type="button" class="img-lightbox-btn" id="imgLightboxClose"
+                data-i18n-title="imgLightboxClose" data-i18n="imgLightboxClose">关闭</button>
+    </div>
+    <div class="img-lightbox-stage" id="imgLightboxStage" tabindex="-1">
+        <img class="img-lightbox-img" id="imgLightboxImg" alt="">
+    </div>
+    <div class="img-lightbox-hint" data-i18n="imgLightboxHint">滚轮缩放 · 双击切 1:1 · Esc 关闭</div>
+</div>
+
+<!-- 各页共用「导入文件」的选择框：点哪一页的按钮，就按那一页的规则读进来 -->
+<input type="file" id="pageImportInput" hidden>
+
+<!-- 全局拖放提示：拖文件进来时浮在最上层，松手后交给当前页处理 -->
+<div class="drop-veil" id="dropVeil" hidden>
+    <div class="drop-veil-card">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <strong data-i18n="flowDropTitle">松手即可导入</strong>
+        <span data-i18n="flowDropHint">文件会导入当前页面，不会自动换页</span>
+        <span class="drop-veil-limit" id="dropVeilLimit"></span>
+    </div>
+</div>
+
+<!-- 编辑器选区右键菜单：全站 CodeMirror 共用一个，打开那一刻就冻结选区快照
+     （右键会把选区点没，之后每个动作都用快照，不再回读编辑器）。
+     挂 body 下、fixed 定位——pane 有 overflow，挂在里面会被裁掉。
+     菜单项由 21-editor-menu.js 按分组生成，这里只留骨架。 -->
+<div class="sel-menu" id="selMenu" hidden role="menu" aria-label="Selection actions">
+    <div class="sel-menu-head" id="selMenuHead"></div>
+    <div class="sel-menu-list" id="selMenuList"></div>
+    <div class="sel-menu-sub" id="selMenuSub" hidden></div>
+</div>
+
+<!-- SQL 编辑器的右键菜单：选中一段就能就地跑，不用再去够右下角的「运行」
+     挂 body 下、fixed 定位（和列类型面板同一个理由：pane 有 overflow，会被裁掉）。
+     这一套是 SQL 分析页专用的，通用选区菜单会主动跳过它的编辑器（EditorMenu.exclude）。 -->
+<div class="datasql-ctx" id="dataSqlCtx" hidden role="menu">
+    <div class="datasql-ctx-head" id="dataSqlCtxHead"></div>
+    <button type="button" class="datasql-ctx-item" data-ctx="run-sel" role="menuitem"
+            data-i18n="dataSqlCtxRunSel">执行所选</button>
+    <button type="button" class="datasql-ctx-item" data-ctx="run-stmt" role="menuitem"
+            data-i18n="dataSqlCtxRunStmt">执行当前语句</button>
+    <div class="datasql-ctx-sep"></div>
+    <button type="button" class="datasql-ctx-item" data-ctx="clear" role="menuitem"
+            data-i18n="dataSqlClearSql">清空 SQL</button>
+</div>
+
+<!-- 悬停时展开完整 SQL：挂 body 下用 fixed 定位，免得被面板的 overflow 裁掉 -->
+<div class="datasql-executed-tip" id="dataSqlExecutedTip" hidden></div>
+
+<!-- 列类型面板：挂 body 下、用 fixed 定位，避免被 pane 的 overflow 裁掉
+     （统计页的下拉就吃过一次 `.pane-header{overflow:hidden}` 的亏） -->
+<div class="datasql-types-pop" id="dataSqlTypesPop" hidden>
+    <div class="datasql-types-head">
+        <span data-i18n="dataSqlTypesTitle">列类型（参考 MySQL）</span>
+        <button type="button" class="datasql-types-close" id="dataSqlTypesClose" aria-label="关闭">×</button>
+    </div>
+    <div class="datasql-types-list" id="dataSqlTypesList"></div>
+    <div class="datasql-types-foot">
+        <button type="button" class="btn btn-outline" id="dataSqlTypeInfer" data-i18n="dataSqlTypeInfer">重新推断</button>
+        <button type="button" class="btn btn-outline" id="dataSqlTypeDdl" data-i18n="dataSqlTypeDdl">复制 DDL</button>
+    </div>
+</div>
+
+<!-- 页面脚本：一个功能一个文件，按这里的顺序加载，全部共用同一个顶层作用域
+     （说明见 js/app/00-i18n-dict.js 顶部）。加新功能 = 加一个文件 + 在这里加一行 -->
+<script src="js/app/00-i18n-dict.js"></script>
+<script src="js/app/01-host.js"></script>
+<script src="js/app/02-lang-menu.js"></script>
+<script src="js/app/03-nav-overflow.js"></script>
+<script src="js/app/04-i18n-apply.js"></script>
+<script src="js/app/05-nav-layout.js"></script>
+<script src="js/app/06-nav-panel.js"></script>
+<script src="js/app/07-tip.js"></script>
+<script src="js/app/08-nav-search.js"></script>
+<script src="js/app/09-convert.js"></script>
+<script src="js/app/10-diff.js"></script>
+<script src="js/app/11-compare.js"></script>
+<script src="js/app/12-sql.js"></script>
+<script src="js/app/13-sheet.js"></script>
+<script src="js/app/14-image.js"></script>
+<script src="js/app/15-codegen.js"></script>
+<script src="js/app/16-query-escape.js"></script>
+<script src="js/app/17-stats.js"></script>
+<script src="js/app/18-flow.js"></script>
+<script src="js/app/19-datasql.js"></script>
+<script src="js/app/20-last-feature.js"></script>
+<script src="js/app/21-editor-menu.js"></script>
+<script src="js/app/22-csv-edit.js"></script>
+<script src="js/app/23-url.js"></script>
+<script src="js/app/24-json.js"></script>
+
+</body>
+</html>

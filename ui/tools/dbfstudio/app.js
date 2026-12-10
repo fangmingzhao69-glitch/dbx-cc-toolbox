@@ -2997,6 +2997,11 @@ export default function createApp(g, stage, shadow, listeners) {
     const api = Host.api;
     const theme = (api && api.theme) || null;
     setAppearance(state.prefs.appearance || "auto", theme && theme.appearance);
+    const toolboxTheme = new MutationObserver(() => {
+      if (state.prefs.appearance === "auto") setAppearance("auto");
+    });
+    toolboxTheme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    listeners.signal.addEventListener("abort", () => toolboxTheme.disconnect(), { once: true });
     window.addEventListener("dbx-plugin-env", (ev) => {
       const detail = ev.detail || {};
       if (state.prefs.appearance === "auto" || !state.prefs.appearance) {
@@ -3015,8 +3020,11 @@ export default function createApp(g, stage, shadow, listeners) {
     const pref = mode || "auto";
     state.prefs.appearance = pref;
     let resolved = pref;
-    if (pref === "auto") resolved = hostAppearance === "dark" ? "dark" : "light";
+    if (pref === "auto") resolved = document.documentElement.dataset.theme || (hostAppearance === "dark" ? "dark" : "light");
     const root = stage;
+    const host = stage.getRootNode().host;
+    host.classList.toggle("cc-palette-dark", resolved === "dark");
+    host.classList.toggle("cc-palette-light", resolved !== "dark");
     const hostResolved = hostAppearance === "dark" ? "dark" : hostAppearance === "light" ? "light" : "";
     root.setAttribute("data-dbx-theme", resolved);
     root.setAttribute("data-dbx-tokens", hostResolved && hostResolved === resolved ? "host" : "own");

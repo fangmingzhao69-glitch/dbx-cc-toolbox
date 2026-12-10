@@ -93,6 +93,9 @@ files.set('LICENSE', fs.readFileSync(path.join(pluginRoot, 'LICENSE')));
 for (const file of ['json-workbench.js', 'LICENSE', 'third-party-notices.txt']) {
   if (!files.has('ui/tools/jsonworkbench/bundle/' + file)) throw new Error('JSON 网格资源不完整，请先运行 npm run build:json-workbench');
 }
+for (const file of ['frame-content.js', 'runtime/toolbox-host.js', 'runtime/vendor/echarts/echarts.min.js', 'LICENSE']) {
+  if (!files.has('ui/tools/dataconvert/' + file)) throw new Error('数据转换资源不完整，请先运行 npm run build:data-converter');
+}
 const sortedNames = [...files.keys()].sort();
 const checksumMap = {};
 for (const name of sortedNames) checksumMap[name] = crypto.createHash('sha256').update(files.get(name)).digest('hex');

@@ -316,6 +316,31 @@ export const styles = `/*!
  * was asked to render. Mixing the two produced light chrome over dark grids
  * when the user overrode the appearance, so only the resolved side is used. */
 
+.stage[data-dbx-theme] {
+  --font-sans: var(--cc-tool-font);
+  --font-mono: var(--cc-tool-mono);
+  --bg: var(--cc-tool-bg);
+  --bg-raised: var(--cc-tool-bg);
+  --bg-sunken: var(--cc-tool-surface);
+  --bg-hover: var(--cc-tool-raised);
+  --bg-active: var(--cc-tool-header);
+  --fg: var(--cc-tool-text);
+  --fg-muted: var(--cc-tool-muted);
+  --fg-faint: var(--cc-tool-muted);
+  --border: var(--cc-tool-border);
+  --border-strong: var(--cc-tool-border-strong);
+  --brand: var(--cc-tool-accent);
+  --brand-ink: var(--cc-tool-accent-ink);
+  --danger: var(--cc-tool-danger);
+  --warn: var(--cc-tool-number);
+  --ok: var(--cc-tool-accent);
+  --grid-line: var(--cc-tool-border);
+  --sel-row: var(--cc-tool-raised);
+  --sel-cell: var(--cc-tool-header);
+  --radius-md: var(--cc-tool-radius);
+  --shadow-2: var(--cc-tool-shadow);
+}
+
 * { box-sizing: border-box; }
 
 :host { display: block; flex: 1; min-width: 0; min-height: 0; }

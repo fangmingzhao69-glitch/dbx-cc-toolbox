@@ -6,14 +6,14 @@
     "name": "CC 工具箱自托管仓库",
     "homepage": "https://fangmingzhao69-glitch.github.io/dbx-cc-toolbox/catalog/index.json"
   },
-  "generatedAt": "2026-11-20T17:12:38.620Z",
+  "generatedAt": "2026-12-10T01:28:15.368Z",
   "plugins": [
     {
       "id": "com.cctoolbox.jsongrid",
       "name": "CC 工具箱 · JSON 解析",
       "description": "在 DBX 工作台里直接解析 JSON：树形/表格视图、嵌套展开、格式化、高级筛选、导出。",
       "publisher": "cctoolbox",
-      "icon": "https://fangmingzhao69-glitch.github.io/dbx-cc-toolbox/plugins/com.cctoolbox.jsongrid/0.2.7/plugin.svg",
+      "icon": "https://fangmingzhao69-glitch.github.io/dbx-cc-toolbox/plugins/com.cctoolbox.jsongrid/0.2.8/plugin.svg",
       "tags": [
         "json",
         "grid",
@@ -25,20 +25,20 @@
         "host.connections:read",
         "host.data:read"
       ],
-      "source": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/tree/v0.2.7",
-      "latestVersion": "0.2.7",
+      "source": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/tree/v0.2.8",
+      "latestVersion": "0.2.8",
       "versions": [
         {
-          "version": "0.2.7",
-          "releasedAt": "2026-11-20T17:12:38.620Z",
-          "releaseNotes": "# CC 工具箱 0.2.7\n\n本版改善常用交互，并修复可能造成误判、精度丢失或覆盖编辑内容的问题。适用于 Windows x64。\n\n- 侧边栏可查找工具。在工作台内用 Ctrl+Shift+K 定位搜索框，Enter 打开首个匹配项。\n- CSV/TSV 预览可搜索全部数据并翻页，保留原始行号。比对支持共同表头选主键、增删列差异和仅看差异。重复或空主键、错误引号及列数不一致会明确报错。\n- JSON 内容比对保留大整数精度并比较深层字段，区分结构差异与原文行差异。可以在比对输入区按 Ctrl+Enter 开始比对。\n- SQL 导入保留大整数、长小数和 CSV 前导零。在目标数据库不能准确表示数值时，生成文本列以保留原始数据。支持解析同表、同字段的多条 INSERT，快速建表生成单一复合主键约束。\n- 修改输入后旧 SQL、校验结果和 CSV 差异不再可复制或导出。在线校验支持刷新连接，按生成的查询逐项执行。\n- DBX 送来新 JSON 时，已有内容留在原页签，新内容进入单独的「DBX 上下文」页签。\n\n在 DBX 插件中心刷新 `cctoolbox.local`，再到已安装插件更新，原仓库信任设置继续适用。",
+          "version": "0.2.8",
+          "releasedAt": "2026-12-10T01:28:15.368Z",
+          "releaseNotes": "# CC 工具箱 0.2.8\n\n「辅助工具」新增 **票据与证件排版**。合并了 [Print Tools 1.5.1](https://github.com/ztoooooo/print-tools/tree/3415bd8c5e7cc75bd8c53c577859b2059dd9dbb4) 的源代码，并保留 MIT 许可与第三方署名。\n\n- 发票、车票、证件有独立工作区，可导入 PDF 和图片，进行多种 A4 排版。\n- 可排序、旋转、翻页、缩放、设置水印，并做证件四角透视校正。\n- 排版和文件处理在本机完成，从 DBX 保存 PDF 后，可使用系统 PDF 阅读器打印。已有的「发票打印操作」仍可直接使用系统打印机。\n\n在 DBX 插件中心刷新 `cctoolbox.local`，再到已安装插件更新。",
           "artifacts": [
             {
               "target": "windows-x64",
-              "url": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/releases/download/repo-v0.2.7/com.cctoolbox.jsongrid-0.2.7-windows-x64.signed.dbxp",
-              "sha256": "d5c45193787cdf703c934b8b215b419ed8f7434115cd9369a7659775a57748ae",
+              "url": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/releases/download/repo-v0.2.8/com.cctoolbox.jsongrid-0.2.8-windows-x64.signed.dbxp",
+              "sha256": "1ecea1df27bf28ff57291f0dd1ea61fad577533140b8e58ccd82953041c39e66",
               "signingKeyId": "cctoolbox-local-2026",
-              "size": 37688276
+              "size": 38923093
             }
           ]
         }

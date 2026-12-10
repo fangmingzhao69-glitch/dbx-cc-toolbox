@@ -46,8 +46,7 @@ export default function mountDbfStudio(ctx, panel) {
   return {
     receive(context) {
       pending = pending.then(async () => {
-        if (listeners.signal.aborted || !app.ready || app.state.conn?.id === context.connectionId) return;
-        if (!await app.confirmReplace()) return;
+        if (listeners.signal.aborted || !app.ready) return;
         await app.openConnection(context);
       }).catch(error => ctx.toast('DBF 工作台：' + error.message, 'error'));
     },

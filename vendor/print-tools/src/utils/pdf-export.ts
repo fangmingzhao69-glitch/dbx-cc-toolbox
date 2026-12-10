@@ -1,8 +1,8 @@
 // PDF 导出：基于 pdf-lib 直接吃 layout() 的 mm 坐标
-import { PDFDocument, degrees } from 'pdf-lib'
+import { PDFDocument, PDFPage, degrees, type PDFImage } from 'pdf-lib'
 import { A4_H_MM, A4_W_MM, PRINT_DPI } from '@/units'
-import { buildWatermarkCanvas } from '@/utils/canvas-helpers'
-import type { LayoutPage, Orientation } from '@/types'
+import { buildWatermarkCanvas, toGrayscale } from '@/utils/canvas-helpers'
+import type { ColorMode, LayoutPage, Orientation } from '@/types'
 
 /** 水印覆盖参数（与预览共用同一份配置） */
 export interface PdfWatermark {
@@ -12,10 +12,18 @@ export interface PdfWatermark {
   color: string
 }
 
+async function pngBytes(canvas: HTMLCanvasElement): Promise<Uint8Array> {
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(result => result ? resolve(result) : reject(new Error('无法编码页面图像')), 'image/png')
+  })
+  return new Uint8Array(await blob.arrayBuffer())
+}
+
 export async function exportPdf(
   pages: LayoutPage[],
   orientation: Orientation,
-  watermark?: PdfWatermark
+  watermark?: PdfWatermark,
+  { colorMode = 'color', copies = 1 }: { colorMode?: ColorMode; copies?: number } = {}
 ): Promise<Blob> {
   const pdf = await PDFDocument.create()
   const [wMM, hMM] = orientation === 'portrait' ? [A4_W_MM, A4_H_MM] : [A4_H_MM, A4_W_MM]
@@ -33,20 +41,18 @@ export async function exportPdf(
       watermark.opacity,
       watermark.color
     )
-    const wmBlob: Blob = await new Promise((resolve, reject) => {
-      wmCanvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob null'))), 'image/png')
-    })
-    wmPng = await pdf.embedPng(new Uint8Array(await wmBlob.arrayBuffer()))
+    wmPng = await pdf.embedPng(await pngBytes(colorMode === 'bw' ? toGrayscale(wmCanvas) : wmCanvas))
   }
 
+  const images = new WeakMap<HTMLCanvasElement, PDFImage>()
   for (const layoutPage of pages) {
     const pdfPage = pdf.addPage([wMM, hMM])
     for (const item of layoutPage.items) {
-      const blob: Blob = await new Promise((resolve, reject) => {
-        item.bitmap.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob null'))), 'image/png')
-      })
-      const bytes = new Uint8Array(await blob.arrayBuffer())
-      const png = await pdf.embedPng(bytes)
+      let png = images.get(item.bitmap)
+      if (!png) {
+        png = await pdf.embedPng(await pngBytes(colorMode === 'bw' ? toGrayscale(item.bitmap) : item.bitmap))
+        images.set(item.bitmap, png)
+      }
       // pdf-lib 原点在左下
       pdfPage.drawImage(png, {
         x: item.xMM,
@@ -59,6 +65,14 @@ export async function exportPdf(
     // 水印最后叠加在最上层
     if (wmPng) {
       pdfPage.drawImage(wmPng, { x: 0, y: 0, width: wMM, height: hMM })
+    }
+  }
+  // 按份装订，复用第一份的图像和页面内容。
+  const originals = pdf.getPages()
+  for (let copy = 1; copy < copies; copy++) {
+    for (const original of originals) {
+      const node = original.node.clone(pdf.context)
+      pdf.addPage(PDFPage.of(node, pdf.context.register(node), pdf))
     }
   }
   const bytes = await pdf.save()

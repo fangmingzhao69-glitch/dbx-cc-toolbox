@@ -18,7 +18,7 @@ export const useUiStore = defineStore('ui', {
     activeTab: storageGet<TabKey>(LS_KEYS.activeTab, 'invoice'),
     orientation: storageGet<Orientation>(LS_KEYS.orientation, 'portrait'),
     colorMode: storageGet<ColorMode>(LS_KEYS.colorMode, 'color'),
-    copies: storageGet<number>(LS_KEYS.copies, 1)
+    copies: Math.min(999, Math.max(1, Math.floor(storageGet<number>(LS_KEYS.copies, 1)) || 1))
   }),
   actions: {
     openDialog(d: DialogKind) {
@@ -44,7 +44,7 @@ export const useUiStore = defineStore('ui', {
       storageSet(LS_KEYS.colorMode, m)
     },
     setCopies(n: number) {
-      const v = Math.max(1, Math.floor(n) || 1)
+      const v = Math.min(999, Math.max(1, Math.floor(n) || 1))
       this.copies = v
       storageSet(LS_KEYS.copies, v)
     }

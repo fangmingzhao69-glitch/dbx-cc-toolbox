@@ -134,7 +134,75 @@ try {
   assert.equal(dbfFile.data.toString('ascii', dbfFile.data.readUInt16LE(8) + 1, dbfFile.data.readUInt16LE(8) + 4), 'NEW');
   assert.ok(dbfFile.data.length > 512);
   saved.splice(saved.indexOf(dbfFile), 1);
-  console.log('PASS DBF shadow styles, offline sample, tool state, connection context and Save As');
+  await frame.evaluate(sample => {
+    const original = window.dbxPlugin.invoke;
+    window.dbxPlugin.invoke = (method, params) => {
+      if (method === 'dbf/info') return Promise.resolve({
+        source: 'file', path: 'other/T1600001.DBF', encoding: 'auto', allowWrite: false,
+        tables: [{ name: 'T1600001.DBF', size: atob(sample).length }],
+      });
+      if (method === 'dbf/read') return Promise.resolve({ dataBase64: sample, eof: true });
+      return original(method, params);
+    };
+    window.emitTestContext({ connectionId: 'dbf-1', providerId: 'com.cctoolbox.jsongrid.dbf' });
+  }, dbfRuntime.DBF_SAMPLES['T1600001.DBF'].b64);
+  await frame.waitForFunction(() => document.querySelector('.dbf-studio-host').shadowRoot
+    .querySelector('#fileName').textContent === 'T1600001.DBF');
+
+  await frame.click(dbf + '#columnsBtn');
+  await frame.evaluate(() => {
+    const shadow = document.querySelector('.dbf-studio-host').shadowRoot;
+    [...shadow.querySelectorAll('#menuRoot .menu-item')].find(item => item.firstElementChild.textContent === 'SJLX').click();
+  });
+  await frame.type(dbf + '#filterInput', 'no-matching-dbf-row');
+  await frame.waitForFunction(() => document.querySelector('.dbf-studio-host').shadowRoot
+    .querySelectorAll('#gridBody tr[data-row]').length === 0);
+  await frame.click(dbf + '#exportBtn');
+  await frame.select(dbf + '#modalRoot .form-grid:first-child .form-row:nth-child(2) select', 'all');
+  await frame.click(dbf + '#modalRoot .modal-foot button.primary');
+  await frame.waitForFunction(() => document.querySelector('.dbf-studio-host').shadowRoot
+    .querySelector('#toasts').textContent.includes('已导出'));
+  const [header, first, ...remaining] = saved.pop().data.toString('utf8').trim().split(/\r?\n/);
+  assert.match(header, /^XH,/);
+  assert.match(first, /^00000001,/);
+  assert.equal(remaining.length, 2);
+  await frame.evaluate(packs => {
+    const transfer = new DataTransfer();
+    for (const name of ['T1600001.DBF', 'S68.DBF']) {
+      transfer.items.add(new File([Uint8Array.from(atob(packs[name].b64), char => char.charCodeAt(0))], name));
+    }
+    document.querySelector('.dbf-studio-host').shadowRoot.querySelector('.stage')
+      .dispatchEvent(new DragEvent('drop', { bubbles: true, dataTransfer: transfer }));
+  }, dbfRuntime.DBF_SAMPLES);
+  await frame.waitForFunction(() => document.querySelector('.dbf-studio-host').shadowRoot
+    .querySelector('#stTrace')?.textContent.includes('本地文件'));
+  await frame.click(dbf + '#fileChip');
+  await frame.evaluate(() => {
+    const shadow = document.querySelector('.dbf-studio-host').shadowRoot;
+    [...shadow.querySelectorAll('#menuRoot .menu-item')]
+      .find(item => item.firstElementChild.textContent === 'S68.DBF').click();
+  });
+  await frame.waitForFunction(() => document.querySelector('.dbf-studio-host').shadowRoot
+    .querySelector('#fileName').textContent === 'S68.DBF');
+  const term = await frame.$eval(dbf + '#gridBody tr[data-row] td[data-col="1"]', cell => cell.textContent);
+  await frame.focus(dbf + '#gridScroll');
+  await page.keyboard.down('Control');
+  await page.keyboard.down('Shift');
+  await page.keyboard.press('F');
+  await page.keyboard.up('Shift');
+  await page.keyboard.up('Control');
+  await frame.waitForSelector(dbf + '.ws-input');
+  await frame.type(dbf + '.ws-input', term);
+  await frame.waitForSelector(dbf + '.ws-item');
+  await frame.click(dbf + '.ws-item');
+  assert.equal(await frame.$eval(dbf + '#modalRoot', modal => modal.hidden), true);
+  await page.$eval('iframe', iframe => { iframe.style.width = '1250px'; });
+  await frame.click(dbf + '#panelToggle');
+  assert.equal(await frame.$eval(dbf + '.detail', panel => getComputedStyle(panel).display), 'flex');
+  await frame.click(dbf + '#detailClose');
+  assert.equal(await frame.$eval(dbf + '.detail', panel => getComputedStyle(panel).display), 'none');
+  await page.$eval('iframe', iframe => { iframe.style.width = '1480px'; });
+  console.log('PASS DBF offline samples, editing, Save As, same-ID connection refresh, all rows, hidden columns and local table switch');
 
   await show('jsondiff');
   await frame.evaluate(() => {
@@ -344,6 +412,57 @@ try {
   await frame.click('.cc-print-tools .tab-item:nth-child(1)');
   assert.match(await frame.$eval('.cc-print-tools .status-info', el => el.textContent), /2 张/);
   console.log('PASS merged print workspace renders local PDF, exports PDF, isolates categories and corrects card images');
+
+  const setPrintColor = color => frame.evaluate(text => {
+    [...document.querySelectorAll('.cc-print-tools .el-radio-button')]
+      .find(label => label.textContent.trim() === text).click();
+  }, color);
+  await setPrintColor('黑白');
+  await frame.evaluate(() => {
+    const rows = [...document.querySelectorAll('.cc-print-tools .setting-row')];
+    const input = rows.find(row => row.querySelector('.sr-label')?.textContent === '份数').querySelector('input');
+    input.focus();
+    input.value = '2';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    input.blur();
+  });
+  await frame.waitForFunction(() => /2\s*份/.test(document.querySelector('.cc-print-tools .status-info').textContent));
+  const exportsBefore = saved.length;
+  await frame.click('.cc-print-tools .app-footer .lp-btn-seal');
+  for (let retry = 0; saved.length === exportsBefore && retry < 100; retry++) {
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  assert.equal(saved.length, exportsBefore + 1);
+  const printPdf = saved.at(-1).data;
+  assert.equal(printPdf.subarray(0, 5).toString(), '%PDF-');
+  await setPrintColor('彩色');
+  await frame.click('.cc-print-tools .tab-item:nth-child(2)');
+  const importPrintPdf = (filename, bytes) => frame.evaluate((name, encoded) => {
+    const transfer = new DataTransfer();
+    const data = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
+    transfer.items.add(new File([data], name, { type: 'application/pdf' }));
+    const input = document.querySelector('.cc-print-tools input[type=file]');
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change'));
+  }, filename, bytes.toString('base64'));
+  await importPrintPdf('copies.pdf', printPdf);
+  await frame.waitForFunction(() => document.querySelector('.cc-print-tools .status-info')?.textContent.includes('4 张'));
+  await frame.waitForFunction(() => {
+    const canvas = document.querySelector('.cc-print-tools .page-wrapper:not(.page-off) canvas');
+    if (!canvas || canvas.width <= 1) return false;
+    const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    let painted = false;
+    for (let at = 0; at < pixels.length; at += 4) {
+      if (pixels[at] !== pixels[at + 1] || pixels[at + 1] !== pixels[at + 2]) return false;
+      if (pixels[at] < 220 && pixels[at + 3] > 250) painted = true;
+    }
+    return painted;
+  });
+  await importPrintPdf('large.pdf', samplePrintPdf(61));
+  await frame.waitForFunction(() => document.querySelector('.cc-print-tools .status-info')?.textContent.includes('65 张'));
+  assert.equal(await frame.$$eval('.cc-print-tools .page-canvas', canvases => canvases.filter(canvas => canvas.width > 1).length), 1);
+  console.log('PASS black-and-white saved PDF, two complete copies, 61-page import and lazy preview');
 
   const lifecycle = await frame.evaluate(async assetBase => {
     const { createToolShell } = await import(assetBase + 'js/registry.js');

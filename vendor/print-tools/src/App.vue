@@ -57,7 +57,7 @@ async function handlePrint() {
   // 保存后从系统打开 PDF 打印。
   if (isDbxPlugin() || isEmbedded()) {
     toast('请保存排版 PDF，再用系统的 PDF 阅读器打印', 'info')
-    await handleExportPdf()
+    await handleExportPdf(ui.copies)
     return
   }
   // 打印份数（Web 浏览器环境）
@@ -70,13 +70,15 @@ async function handlePrint() {
   }
 }
 
-async function handleExportPdf() {
+async function handleExportPdf(copies = 1) {
   if (!hasFiles.value || currentLayouts.value.every((p) => p.items.length === 0)) {
     await confirm('请先添加文件', '提示')
     return
   }
   try {
-    const blob = await exportPdf(currentLayouts.value, ui.orientation, pdfWatermark.value)
+    const pages = currentLayouts.value.filter(page => page.items.length > 0)
+    if (pages.length * copies > 10000) throw new Error('打印用 PDF 最多 10000 页，请减少份数后分批保存')
+    const blob = await exportPdf(pages, ui.orientation, pdfWatermark.value, { colorMode: ui.colorMode, copies })
     const filename = `print-${dayjs().format('YYYYMMDD-HHmmss')}.pdf`
     const result = await downloadBlob(blob, filename)
     if (result?.cancelled) {
@@ -128,7 +130,7 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKeyDown))
         class="lp-btn-outline-blue"
         :disabled="!hasFiles"
         title="另存 PDF (Ctrl+S)"
-        @click="handleExportPdf"
+        @click="handleExportPdf()"
       >
         另存 PDF
       </el-button>

@@ -5,6 +5,10 @@ import { PDF_RASTER_DPI, PRINT_DPI } from '@/units'
 import type { ParsedPage } from '@/types'
 
 let workerModule: Promise<unknown> | undefined
+const MAX_FILE_BYTES = 128 * 1024 * 1024
+const MAX_PDF_PAGES = 120
+const MAX_PDF_PIXELS = 96_000_000
+const MAX_CANVAS_EDGE = 8192
 async function ensurePdfRenderer() {
   // The PDF.js in-process worker loads as a local ES module under DBX CSP.
   workerModule ??= import('pdfjs-dist/build/pdf.worker.min.mjs').then(module => {
@@ -23,21 +27,26 @@ async function parsePdf(file: File): Promise<ParsedPage[]> {
   const task = pdfjsLib.getDocument({ data: buf, isEvalSupported: false, useWorkerFetch: false, useSystemFonts: true })
   try {
     const pdf = await task.promise
-    if (pdf.numPages > 60) throw new Error('单个 PDF 最多导入 60 页，请先拆分')
+    if (pdf.numPages > MAX_PDF_PAGES) throw new Error(`单个 PDF 最多导入 ${MAX_PDF_PAGES} 页，请先拆分`)
     const out: ParsedPage[] = []
-    // PDF 页尺寸使用 point，72 point 等于 1 英寸
-    const scale = PDF_RASTER_DPI / 72
-    let usedPixels = 0
+    const pageSizes = []
     for (let i = 1; i <= pdf.numPages; i++) {
       const page = await pdf.getPage(i)
-      // 物理尺寸：取 scale=1 的视口（72 DPI），换算成 mm
-      const baseVp = page.getViewport({ scale: 1 })
-      const widthMM = (baseVp.width / 72) * 25.4
-      const heightMM = (baseVp.height / 72) * 25.4
-
-      const vp = page.getViewport({ scale: Math.min(scale, Math.sqrt(12_000_000 / (baseVp.width * baseVp.height))) })
-      usedPixels += Math.ceil(vp.width) * Math.ceil(vp.height)
-      if (usedPixels > 60_000_000) throw new Error('PDF 渲染后的图像过大，请按页拆分后导入')
+      const { width, height } = page.getViewport({ scale: 1 })
+      if (!Number.isFinite(width * height) || width <= 0 || height <= 0) throw new Error(`第 ${i} 页尺寸无效`)
+      pageSizes.push({ width, height })
+    }
+    const totalArea = pageSizes.reduce((sum, page) => sum + page.width * page.height, 0)
+    // 按整份 PDF 的页尺寸分配渲染像素。较长的文档保留所有内容和物理尺寸。
+    const scale = Math.min(PDF_RASTER_DPI / 72, Math.sqrt(MAX_PDF_PIXELS / totalArea))
+    for (const [index, { width, height }] of pageSizes.entries()) {
+      const i = index + 1
+      const page = await pdf.getPage(i)
+      const widthMM = (width / 72) * 25.4
+      const heightMM = (height / 72) * 25.4
+      const vp = page.getViewport({
+        scale: Math.min(scale, Math.sqrt(12_000_000 / (width * height)), MAX_CANVAS_EDGE / Math.max(width, height))
+      })
       const canvas = document.createElement('canvas')
       canvas.width = Math.ceil(vp.width)
       canvas.height = Math.ceil(vp.height)
@@ -65,20 +74,20 @@ async function parseImage(file: File): Promise<ParsedPage> {
   // 始终保留原始分辨率位图；物理尺寸按 PRINT_DPI 由像素换算
   const img = await createImageBitmap(file)
   try {
-    if (img.width * img.height > 24_000_000) throw new Error('单张图片像素过多，请先缩小图像')
+    const scale = Math.min(1, Math.sqrt(24_000_000 / (img.width * img.height)), MAX_CANVAS_EDGE / Math.max(img.width, img.height))
     const canvas = document.createElement('canvas')
-    canvas.width = img.width
-    canvas.height = img.height
+    canvas.width = Math.max(1, Math.floor(img.width * scale))
+    canvas.height = Math.max(1, Math.floor(img.height * scale))
     const ctx = canvas.getContext('2d')!
-    ctx.drawImage(img, 0, 0)
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
     return {
       id: nanoid(),
       name: file.name,
       size: file.size,
       width: canvas.width,
       height: canvas.height,
-      widthMM: (canvas.width / PRINT_DPI) * 25.4,
-      heightMM: (canvas.height / PRINT_DPI) * 25.4,
+      widthMM: (img.width / PRINT_DPI) * 25.4,
+      heightMM: (img.height / PRINT_DPI) * 25.4,
       bitmap: canvas,
       rotation: 0,
       mime: file.type.includes('png') ? 'png' : 'jpg'
@@ -90,7 +99,7 @@ async function parseImage(file: File): Promise<ParsedPage> {
 
 /** 统一入口：自动识别类型 */
 export async function parseFile(file: File): Promise<ParsedPage[]> {
-  if (!file.size || file.size > 64 * 1024 * 1024) throw new Error('文件为空或超过 64 MiB')
+  if (!file.size || file.size > MAX_FILE_BYTES) throw new Error('文件为空或超过 128 MiB')
   const name = file.name.toLowerCase()
   if (name.endsWith('.pdf') || file.type === 'application/pdf') {
     return parsePdf(file)

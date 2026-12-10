@@ -111,6 +111,7 @@ export const markup = `<svg class="sprite" aria-hidden="true" focusable="false" 
         <svg class="ico"><use href="#i-search"/></svg>
         <input id="searchInput" type="search" data-i18n-ph="search.placeholder" autocomplete="off" />
         <select id="searchField" class="mini-select" aria-label="field"></select>
+        <button class="sb-opts" id="searchOptsBtn" type="button" data-i18n-title="search.options" aria-haspopup="menu"><svg class="ico"><use href="#i-more"/></svg></button>
       </span>
       <button class="btn icon-only" id="searchNextBtn" type="button" data-i18n-title="search.next"><svg class="ico"><use href="#i-next"/></svg></button>
       <span class="search-hits" id="searchHits"></span>
@@ -128,6 +129,7 @@ export const markup = `<svg class="sprite" aria-hidden="true" focusable="false" 
 
     <label class="toggle" id="showDeletedWrap"><input type="checkbox" id="showDeleted" /><span data-i18n="view.showDeleted">显示已删除</span></label>
     <button class="btn icon-only" id="columnsBtn" type="button" data-i18n-title="col.settings"><svg class="ico"><use href="#i-columns"/></svg></button>
+    <button class="btn tiny fields-toggle" id="fieldsToggle" type="button" data-i18n="panel.structure">字段结构</button>
     <button class="btn icon-only" id="panelToggle" type="button" data-i18n-title="panel.record"><svg class="ico"><use href="#i-info"/></svg></button>
   </div>
 
@@ -176,8 +178,11 @@ export const markup = `<svg class="sprite" aria-hidden="true" focusable="false" 
         <div class="topbar-spacer"></div>
         <select id="pageSize" class="mini-select">
           <option value="100">100</option>
+          <option value="200">200</option>
           <option value="500" selected>500</option>
+          <option value="1000">1000</option>
           <option value="2000">2000</option>
+          <option value="5000">5000</option>
           <option value="0">全部</option>
         </select>
         <button class="btn icon-only" id="pagePrev" type="button"><svg class="ico"><use href="#i-prev"/></svg></button>
@@ -236,7 +241,7 @@ export const styles = `/*!
 .stage {
   /* hard values, not var(--font-sans) self-references: the host may inject its
      own --font-* tokens on the root, and a self-reference would turn into an
-     invalid cycle that silently kills every \`font:\` shorthand below */
+     invalid cycle that silently kills every font shorthand below */
   --font-sans: "Segoe UI", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", "JetBrains Mono", Consolas, "Courier New", monospace;
 
@@ -247,6 +252,7 @@ export const styles = `/*!
   --radius-md: 7px;
   --radius-lg: 12px;
 
+  --app-font: 13px;
   --row-h: 28px;
   --hd-h: 30px;
 
@@ -320,7 +326,7 @@ export const styles = `/*!
   margin: 0;
   background: var(--bg);
   color: var(--fg);
-  font: 13px/1.45 var(--font-sans);
+  font: var(--app-font)/1.45 var(--font-sans);
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }
@@ -556,6 +562,21 @@ svg.ico.big { width: 34px; height: 34px; stroke-width: 1.3; }
   min-width: 190px;
   max-width: 300px;
 }
+.search-box .sb-opts {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-faint);
+  cursor: pointer;
+}
+.search-box .sb-opts:hover { background: var(--bg-hover); color: var(--fg); }
+.search-box .sb-opts.is-on { color: var(--brand); background: var(--sel-row); }
+.search-box .sb-opts .ico { width: 13px; height: 13px; }
+
 .search-box:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 14%, transparent); }
 .search-box input {
   flex: 1 1 auto;
@@ -563,7 +584,7 @@ svg.ico.big { width: 34px; height: 34px; stroke-width: 1.3; }
   border: 0;
   background: transparent;
   color: var(--fg);
-  font: 12px var(--font-sans);
+  font: calc(var(--app-font) - 1px) var(--font-sans);
   outline: none;
 }
 .search-box input::-webkit-search-cancel-button { display: none; }
@@ -614,6 +635,7 @@ svg.ico.big { width: 34px; height: 34px; stroke-width: 1.3; }
 
 .workspace {
   display: grid;
+  position: relative;
   grid-template-columns: 252px minmax(0, 1fr) 328px;
   min-height: 0;
   overflow: hidden;
@@ -787,7 +809,7 @@ svg.ico.big { width: 34px; height: 34px; stroke-width: 1.3; }
 .grid thead th .th-inner { display: flex; align-items: center; gap: 5px; min-width: 0; }
 .grid thead th .th-name {
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: calc(var(--app-font) - 1.5px);
   color: var(--fg);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -843,7 +865,7 @@ svg.ico.big { width: 34px; height: 34px; stroke-width: 1.3; }
   color: var(--fg);
   background: var(--bg);
 }
-.grid tbody td.num { text-align: right; font-family: var(--font-mono); font-size: 11.5px; }
+.grid tbody td.num { text-align: right; font-family: var(--font-mono); font-size: calc(var(--app-font) - 1.5px); }
 .grid tbody td.empty-val { color: var(--fg-faint); font-style: italic; }
 .grid tbody tr:hover td { background: var(--bg-hover); }
 .grid tbody tr:hover td.rownum { background: color-mix(in srgb, var(--bg-sunken) 70%, var(--bg-hover)); }
@@ -876,8 +898,8 @@ svg.ico.big { width: 34px; height: 34px; stroke-width: 1.3; }
 }
 .col-resize:hover { background: color-mix(in srgb, var(--brand) 35%, transparent); }
 
-.app[data-density="compact"] { --row-h: 22px; --hd-h: 26px; }
-.app[data-density="compact"] .grid { font-size: 11.5px; }
+.app[data-density="compact"] { --row-h: calc(var(--app-font) + 9px); --hd-h: calc(var(--app-font) + 13px); }
+.app[data-density="compact"] .grid { font-size: calc(var(--app-font) - 1.5px); }
 
 /* empty state */
 .empty-state {
@@ -1355,14 +1377,60 @@ kbd {
   table.grid { width: 100%; }
 }
 
+.fields-toggle { display: none; }
 @container (max-width: 1180px) {
   .workspace { grid-template-columns: 224px minmax(0, 1fr) 0; }
   .detail { display: none; }
+  .app.detail-open .detail {
+    display: flex;
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: 16;
+    width: min(328px, 100%);
+    box-shadow: var(--shadow-2);
+  }
   .brand-tag { display: none; }
 }
 @container (max-width: 900px) {
-  .workspace { grid-template-columns: 0 minmax(0, 1fr) 0; }
+  .app .workspace { grid-template-columns: 0 minmax(0, 1fr) 0; }
   .sidebar { display: none; }
-  .toolbar .search-cluster { display: none; }
+  .fields-toggle { display: inline-flex; }
+  .app.fields-open .sidebar {
+    display: flex;
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 16;
+    width: min(260px, 100%);
+    box-shadow: var(--shadow-2);
+  }
+  .toolbar { overflow-x: auto; }
 }
-`;
+
+.ws-body { display: flex; flex-direction: column; gap: 8px; min-height: 260px; }
+.ws-bar .ws-input { width: 100%; }
+.ws-opts { display: flex; gap: 16px; align-items: center; }
+.ws-summary { font-size: 11.5px; color: var(--fg-muted); min-height: 16px; }
+.ws-list {
+  flex: 1 1 auto;
+  max-height: 300px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sunken);
+}
+.ws-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  padding: 5px 9px;
+  border: 0;
+  border-bottom: 1px solid var(--grid-line);
+  background: transparent;
+  color: var(--fg);
+  text-align: left;
+  cursor: pointer;
+}
+.ws-item:hover { background: var(--bg-hover); }
+.ws-where { font: 600 11px var(--font-mono); color: var(--brand); }
+.ws-val { font-size: 11.5px; color: var(--fg-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }`;

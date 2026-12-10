@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch, watchEffect } from 'vue'
 import { useFilesStore } from '@/stores/files'
 import { useLayoutStore } from '@/stores/layout'
 import { useUiStore } from '@/stores/ui'
@@ -31,10 +31,10 @@ const files = useFilesStore()
 const layout = useLayoutStore()
 const settings = useSettingsStore()
 
-/** 已渲染完成的 A4 画布（每页一张，预览 / 打印共用） */
-const pages = ref<HTMLCanvasElement[]>([])
+/** 只保留可见页的工作台预览画布，独立网页版打印时仍可绘制全部页。 */
+const pages = shallowRef<Record<number, HTMLCanvasElement>>({})
 /** 模板中每个 canvas 的 DOM 引用 */
-const canvasRefs = ref<Record<number, HTMLCanvasElement>>({})
+const canvasRefs: Record<number, HTMLCanvasElement> = {}
 /** 每页外层 wrapper 的 DOM 引用（连续滚动模式下按页定位） */
 const pageWrapRefs = ref<Record<number, HTMLElement>>({})
 /** 预览滚动容器（用于「适应」模式测量可用空间） */
@@ -116,7 +116,8 @@ function zoomFit() {
 const dims = computed(() => {
   const w = ui.orientation === 'portrait' ? A4_W_PRINT_PX : A4_H_PRINT_PX
   const h = ui.orientation === 'portrait' ? A4_H_PRINT_PX : A4_W_PRINT_PX
-  return { w, h }
+  const scale = isEmbedded() ? Math.min(1, Math.max(0.42, effectivePercent.value / 300)) : 1
+  return { w: Math.round(w * scale), h: Math.round(h * scale), scale }
 })
 
 /** 屏幕显示尺寸（CSS px）：以 96 DPI A4 真实大小为 100%，再乘缩放百分比 */
@@ -134,7 +135,7 @@ const layouts = computed<LayoutPage[]>(() => {
 })
 
 /** 总页数 */
-const pageCount = computed(() => Math.max(1, pages.value.length))
+const pageCount = computed(() => Math.max(1, layouts.value.length))
 /** 存在实际内容时即常驻显示悬浮工具条（单页也显示）；纯空占位页不显示 */
 const showPager = computed(() => layouts.value.some((p) => p.items.length > 0))
 
@@ -154,7 +155,7 @@ function renderOne(
   isBw: boolean,
   grayCache: WeakMap<HTMLCanvasElement, HTMLCanvasElement>
 ) {
-  const { w, h } = dims.value
+  const { w, h, scale } = dims.value
   const c = document.createElement('canvas')
   c.width = w
   c.height = h
@@ -186,10 +187,10 @@ function renderOne(
     drawPage(
       ctx,
       bm,
-      item.xMM * PRINT_MM_TO_PX,
-      item.yMM * PRINT_MM_TO_PX,
-      item.renderWMM * PRINT_MM_TO_PX,
-      item.renderHMM * PRINT_MM_TO_PX,
+      item.xMM * PRINT_MM_TO_PX * scale,
+      item.yMM * PRINT_MM_TO_PX * scale,
+      item.renderWMM * PRINT_MM_TO_PX * scale,
+      item.renderHMM * PRINT_MM_TO_PX * scale,
       0
     )
   }
@@ -203,29 +204,37 @@ function renderOne(
   return c
 }
 
-function renderAll() {
-  const isBw = ui.colorMode === 'bw'
-  const grayCache = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>()
-  pages.value = layouts.value.map((lp) => renderOne(lp, isBw, grayCache))
-}
-
-// 当 pages 数组变化时，把每个 page 的内容画到模板里对应的 canvas 上
-async function paintToDom() {
-  await nextTick()
-  for (let i = 0; i < pages.value.length; i++) {
-    const target = canvasRefs.value[i]
-    const src = pages.value[i]
-    if (!target || !src) continue
-    // 保证目标 canvas 像素尺寸与源一致
-    if (target.width !== src.width || target.height !== src.height) {
+let paintFrame = 0
+function queuePaint() {
+  if (paintFrame) return
+  paintFrame = requestAnimationFrame(() => {
+    paintFrame = 0
+    const previous = pages.value
+    const next: Record<number, HTMLCanvasElement> = {}
+    const viewport = containerRef.value?.getBoundingClientRect()
+    const gray = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>()
+    for (const [index, layoutPage] of layouts.value.entries()) {
+      const target = canvasRefs[index]
+      if (!target) continue
+      const bounds = pageWrapRefs.value[index]?.getBoundingClientRect()
+      const visible = !isEmbedded() ||
+        (viewMode.value === 'page'
+          ? index === currentPage.value - 1
+          : !!(viewport && bounds && bounds.bottom >= viewport.top - 180 && bounds.top <= viewport.bottom + 180))
+      if (!visible) {
+        if (target.width !== 1) target.width = 1
+        if (target.height !== 1) target.height = 1
+        continue
+      }
+      const src = previous[index] || renderOne(layoutPage, ui.colorMode === 'bw', gray)
+      next[index] = src
+      if (target.width === src.width && target.height === src.height && previous[index] === src) continue
       target.width = src.width
       target.height = src.height
+      target.getContext('2d')?.drawImage(src, 0, 0)
     }
-    const ctx = target.getContext('2d')
-    if (!ctx) continue
-    ctx.clearRect(0, 0, target.width, target.height)
-    ctx.drawImage(src, 0, 0)
-  }
+    pages.value = next
+  })
 }
 
 // 注意：不用 deep —— layouts 依赖 files 内元素的 rotation / bitmap 等响应式属性，
@@ -237,16 +246,19 @@ watch(
       ui.colorMode,
       ui.activeTab,
       ui.orientation,
-      settings.watermark
+      settings.watermark,
+      dims.value
     ] as const,
   () => {
-    renderAll()
-    paintToDom()
+    pages.value = {}
+    queuePaint()
   },
-  { immediate: true }
+  { immediate: true, flush: 'post' }
 )
 
-onMounted(paintToDom)
+watch([currentPage, viewMode, effectivePercent], queuePaint, { flush: 'post' })
+onMounted(queuePaint)
+onUnmounted(() => cancelAnimationFrame(paintFrame))
 
 /* ---------------- 适应窗口：测量与尺寸监听 ---------------- */
 
@@ -254,7 +266,7 @@ let resizeObs: ResizeObserver | null = null
 onMounted(() => {
   measureFit()
   if (containerRef.value && typeof ResizeObserver !== 'undefined') {
-    resizeObs = new ResizeObserver(() => measureFit())
+      resizeObs = new ResizeObserver(() => { measureFit(); queuePaint() })
     resizeObs.observe(containerRef.value)
   }
   window.addEventListener('resize', measureFit)
@@ -289,7 +301,7 @@ function commitJump() {
 
 // 页数变化时钳制页码
 watch(
-  () => pages.value.length,
+  () => layouts.value.length,
   () => {
     if (currentPage.value > pageCount.value) currentPage.value = pageCount.value
     if (currentPage.value < 1) currentPage.value = 1
@@ -324,12 +336,13 @@ watch(currentPage, async (n) => {
 
 // 连续滚动模式下，用户手动滚动时把当前页码同步为视口中央所在页
 function onContainerScroll() {
+  queuePaint()
   if (viewMode.value !== 'scroll' || scrollingToPage) return
   const el = containerRef.value
   if (!el) return
   const midY = el.getBoundingClientRect().top + el.clientHeight / 2
   let best = 0
-  for (let i = 0; i < pages.value.length; i++) {
+  for (let i = 0; i < layouts.value.length; i++) {
     const wrap = pageWrapRefs.value[i]
     if (!wrap) continue
     const r = wrap.getBoundingClientRect()
@@ -459,17 +472,8 @@ watchEffect(() => {
 })
 
 function setCanvasRef(idx: number, el: any) {
-  if (el) {
-    canvasRefs.value[idx] = el as HTMLCanvasElement
-    // 立刻把对应页绘制进去，避免出现空白帧
-    const src = pages.value[idx]
-    if (src && el.width === src.width && el.height === src.height) {
-      const ctx = el.getContext('2d')
-      ctx?.drawImage(src, 0, 0)
-    }
-  } else {
-    delete canvasRefs.value[idx]
-  }
+  if (el) canvasRefs[idx] = el as HTMLCanvasElement
+  else delete canvasRefs[idx]
 }
 
 function setWrapRef(idx: number, el: any) {
@@ -515,7 +519,7 @@ function tagLabel(lp: LayoutPage): string {
   <div class="preview-container" id="print-area" ref="containerRef" @scroll="onContainerScroll">
     <div class="pages-stack" :class="{ 'with-editor': showEditor }">
       <div
-        v-for="(page, idx) in pages"
+        v-for="(_, idx) in layouts"
         :key="idx"
         class="page-wrapper"
         :class="[ui.orientation, { 'page-off': !isPageVisible(idx) }]"
@@ -528,14 +532,14 @@ function tagLabel(lp: LayoutPage): string {
         </span>
         <canvas
           :ref="(el) => setCanvasRef(idx, el)"
-          :width="dims.w"
-          :height="dims.h"
+          width="1"
+          height="1"
           :style="{ width: '100%', height: '100%', display: 'block' }"
           class="page-canvas"
         />
         <PerspectiveEditor
-          v-if="showEditor && idx === activeIdSlotPage"
-          :page="page"
+          v-if="showEditor && idx === activeIdSlotPage && pages[idx]"
+          :page="pages[idx]"
           :page-index="idx"
           :active-slot="activeIdSlot"
           :zoom="effectivePercent / 100"

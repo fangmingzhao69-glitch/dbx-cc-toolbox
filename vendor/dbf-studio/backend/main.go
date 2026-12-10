@@ -24,7 +24,7 @@ import (
 
 const (
 	pluginID      = "com.dbx.dbf"
-	pluginVersion = "0.3.6"
+	pluginVersion = "0.3.9"
 
 	maxReadChunk = 1024 * 1024 // 单次 dbf/read 上限
 	maxWriteByte = 1024 * 1024 // 单次 dbf/write-chunk 上限
@@ -50,13 +50,14 @@ type config struct {
 }
 
 type tableInfo struct {
-	Name     string `json:"name"`
-	Size     int64  `json:"size"`
-	Records  uint32 `json:"records"`
-	Fields   int    `json:"fields"`
-	Version  string `json:"version"`
-	Modified string `json:"modified"`
-	Memo     string `json:"memo,omitempty"`
+	Name     string   `json:"name"`
+	Size     int64    `json:"size"`
+	Records  uint32   `json:"records"`
+	Fields   int      `json:"fields"`
+	Version  string   `json:"version"`
+	Modified string   `json:"modified"`
+	Memo     string   `json:"memo,omitempty"`
+	Indexes  []string `json:"indexes,omitempty"`
 }
 
 type writeSession struct {
@@ -65,6 +66,7 @@ type writeSession struct {
 	target  string
 	connID  string
 	before  os.FileInfo
+	created time.Time
 	size    int64
 	written int64
 }
@@ -197,6 +199,20 @@ func (c config) memoFor(path string) string {
 	return ""
 }
 
+func tableIndexes(path string) []string {
+	stem := strings.TrimSuffix(path, filepath.Ext(path))
+	var indexes []string
+	for _, ext := range []string{".ndx", ".mdx", ".cdx"} {
+		for _, name := range []string{stem + ext, stem + strings.ToUpper(ext)} {
+			if info, err := os.Lstat(name); err == nil && info.Mode().IsRegular() {
+				indexes = append(indexes, filepath.Base(name))
+				break
+			}
+		}
+	}
+	return indexes
+}
+
 func dirOf(c config) (string, error) {
 	switch c.Source {
 	case "folder":
@@ -227,7 +243,7 @@ func headerOf(path string) (tableInfo, error) {
 		return info, err
 	}
 	info.Size = stat.Size()
-	info.Modified = stat.ModTime().Format(time.RFC3339)
+	info.Modified = stat.ModTime().UTC().Format(time.RFC3339Nano)
 	file, err := os.Open(path)
 	if err != nil {
 		return info, err
@@ -243,14 +259,24 @@ func headerOf(path string) (tableInfo, error) {
 	info.Records = binary.LittleEndian.Uint32(head[4:8])
 	headerLen := int(binary.LittleEndian.Uint16(head[8:10]))
 	recordLen := int(binary.LittleEndian.Uint16(head[10:12]))
-	if headerLen < 33 || recordLen <= 0 {
+	if headerLen < 33 || recordLen <= 0 || int64(headerLen) > stat.Size() {
 		return info, errors.New("DBF 文件头损坏（记录长度或头长度非法）")
 	}
-	fields := (headerLen - 33) / 32
-	if fields > 0 {
-		info.Fields = fields
+	descriptors := make([]byte, headerLen-32)
+	if _, err := io.ReadFull(file, descriptors); err != nil {
+		return info, fmt.Errorf("读取字段描述区失败：%w", err)
+	}
+	for at := 0; at < len(descriptors); at += 32 {
+		if descriptors[at] == 0x0d {
+			break
+		}
+		if at+32 > len(descriptors) {
+			return info, errors.New("DBF 字段描述区长度不完整")
+		}
+		info.Fields++
 	}
 	info.Version = fmt.Sprintf("0x%02X", head[0])
+	info.Indexes = tableIndexes(path)
 	return info, nil
 }
 
@@ -470,9 +496,12 @@ func (p *plugin) Handle(_ dbx.RequestContext, method string, raw json.RawMessage
 
 	case "dbf/write-begin":
 		var req struct {
-			ConnectionID string `json:"connectionId"`
-			Name         string `json:"name"`
-			Size         int64  `json:"size"`
+			ConnectionID     string `json:"connectionId"`
+			Name             string `json:"name"`
+			Size             int64  `json:"size"`
+			ExpectedPath     string `json:"expectedPath"`
+			ExpectedModified string `json:"expectedModified"`
+			ExpectedSize     *int64 `json:"expectedSize"`
 		}
 		if err := json.Unmarshal(raw, &req); err != nil {
 			return nil, dbx.NewError(-32602, "参数非法")
@@ -499,11 +528,28 @@ func (p *plugin) Handle(_ dbx.RequestContext, method string, raw json.RawMessage
 		if current, ok := p.conns[req.ConnectionID]; !ok || current != cfg {
 			return nil, dbx.NewError(-32000, "连接已改变，请重新打开数据表")
 		}
+		connectionPath := cfg.File
+		if cfg.Source == "folder" {
+			connectionPath = cfg.Folder
+		}
+		if req.ExpectedPath != "" && !strings.EqualFold(filepath.Clean(req.ExpectedPath), filepath.Clean(connectionPath)) {
+			return nil, dbx.NewError(-32000, "连接路径已改变，请重新打开数据表")
+		}
 		before, err := os.Lstat(path)
 		if err != nil || !before.Mode().IsRegular() {
 			return nil, dbx.NewError(-32000, "DBF 文件已移动或不可写")
 		}
-		for _, active := range p.writes {
+		if req.ExpectedSize != nil && before.Size() != *req.ExpectedSize ||
+			req.ExpectedModified != "" && before.ModTime().UTC().Format(time.RFC3339Nano) != req.ExpectedModified {
+			return nil, dbx.NewError(-32000, "原文件已修改，请刷新后重新编辑")
+		}
+		for token, active := range p.writes {
+			if time.Since(active.created) > time.Hour {
+				_ = active.file.Close()
+				_ = os.Remove(active.tmp)
+				delete(p.writes, token)
+				continue
+			}
 			if os.SameFile(before, active.before) {
 				return nil, dbx.NewError(-32000, "该文件已有写入操作")
 			}
@@ -515,7 +561,7 @@ func (p *plugin) Handle(_ dbx.RequestContext, method string, raw json.RawMessage
 			return nil, dbx.NewError(-32000, err.Error())
 		}
 		p.writes[token] = &writeSession{
-			file: file, tmp: file.Name(), target: path, connID: req.ConnectionID, before: before, size: req.Size,
+			file: file, tmp: file.Name(), target: path, connID: req.ConnectionID, before: before, size: req.Size, created: time.Now(),
 		}
 		return map[string]any{"token": token, "target": filepath.Base(path)}, nil
 
@@ -590,11 +636,16 @@ func (p *plugin) Handle(_ dbx.RequestContext, method string, raw json.RawMessage
 		if err := os.Rename(session.tmp, session.target); err != nil {
 			return nil, dbx.NewError(-32000, "替换文件失败："+err.Error())
 		}
+		modified := ""
+		if stat, err := os.Stat(session.target); err == nil {
+			modified = stat.ModTime().UTC().Format(time.RFC3339Nano)
+		}
 		return map[string]any{
-			"success": true,
-			"path":    session.target,
-			"size":    session.written,
-			"backup":  backup,
+			"success":  true,
+			"path":     session.target,
+			"size":     session.written,
+			"backup":   backup,
+			"modified": modified,
 		}, nil
 
 	case "dbf/write-abort":

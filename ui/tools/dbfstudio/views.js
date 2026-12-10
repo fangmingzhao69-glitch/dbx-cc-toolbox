@@ -9,7 +9,9 @@ export default function createViews(g) {
   const App = g.App;
   const DBF = g.DBF;
   const T = (k, vars) => g.I18N.t(k, vars);
-  const el = (tag, attrs, children) => App.__el(tag, attrs, children);
+  // Accepts any number of children after `attrs`; arrays are flattened, so
+  // both `el(tag, attrs, a, b)` and `el(tag, attrs, [a, b])` work.
+  const el = (tag, attrs, ...children) => App.__el(tag, attrs, children.flat());
 
   const TYPE_CHOICES = [
     { id: "C", label: () => T("type.C") },
@@ -69,6 +71,10 @@ export default function createViews(g) {
   function openFieldDialog(field) {
     const state = App.state;
     if (!state.header) return;
+    if (state.readonly || state.header.hasMemo) {
+      App.toast(T("msg.readOnly"), "warn");
+      return;
+    }
     const isNew = !field;
     const dict = g.DBF_DICT;
     const fileName = state.source ? state.source.name : "";
@@ -191,6 +197,10 @@ export default function createViews(g) {
   function dropField(field) {
     const state = App.state;
     if (!state.header || !field) return;
+    if (state.readonly || state.header.hasMemo) {
+      App.toast(T("msg.readOnly"), "warn");
+      return;
+    }
     App.confirmDialog(T("field.drop"), field.name + " — " + T("dlg.field.warnData"), T("common.delete"), true).then((ok) => {
       if (!ok) return;
       const next = state.header.fields
@@ -233,8 +243,10 @@ export default function createViews(g) {
       ],
       state.view.filter ? "filtered" : "all"
     );
+    // Only encodings the writer understands; offering Big5/Shift-JIS here used
+    // to turn every non-ASCII character into '?' on export.
     const encSelect = select(
-      DBF.ENCODING_CHOICES.map((c) => ({ id: c.id, label: c.label })),
+      DBF.ENCODING_CHOICES.filter((c) => DBF.canEncode(c.id)).map((c) => ({ id: c.id, label: c.label })),
       "utf-8"
     );
     const delimSelect = select(
@@ -246,17 +258,29 @@ export default function createViews(g) {
       ],
       ","
     );
+    const dialectSelect = select(
+      [
+        { id: "standard", label: "Standard SQL" },
+        { id: "mysql", label: "MySQL" },
+      ],
+      "standard"
+    );
     const bomCheck = el("input", { type: "checkbox", checked: "checked" });
     const delCheck = el("input", { type: "checkbox" });
     const nameInput = input({ value: base + ".csv" });
 
-    formatSelect.addEventListener("change", () => {
+    const syncFormatControls = () => {
       const ext = { csv: "csv", json: "json", sql: "sql", html: "html", markdown: "md", xlsx: "xml", dbf: "dbf", txt: "txt" }[formatSelect.value] || "txt";
       nameInput.value = base + "." + ext;
       const csv = formatSelect.value === "csv" || formatSelect.value === "txt";
-      encSelect.parentElement.style.opacity = csv || formatSelect.value === "dbf" ? "1" : "0.45";
-      delimSelect.parentElement.style.opacity = formatSelect.value === "csv" ? "1" : "0.45";
-    });
+      const opacity = (node, value) => {
+        if (node.parentElement) node.parentElement.style.opacity = value;
+      };
+      opacity(encSelect, csv || formatSelect.value === "dbf" ? "1" : "0.45");
+      opacity(delimSelect, formatSelect.value === "csv" ? "1" : "0.45");
+      opacity(dialectSelect, formatSelect.value === "sql" ? "1" : "0.45");
+    };
+    formatSelect.addEventListener("change", syncFormatControls);
 
     const body = el("div", {});
     const grid = el("div", { class: "form-grid" });
@@ -266,6 +290,7 @@ export default function createViews(g) {
     const grid2 = el("div", { class: "form-grid" });
     grid2.appendChild(formRow(T("dlg.export.filename"), nameInput));
     grid2.appendChild(formRow(T("dlg.export.delimiter"), delimSelect));
+    grid2.appendChild(formRow(T("dlg.export.dialect"), dialectSelect));
     body.appendChild(grid2);
     body.appendChild(formRow(T("dlg.export.encoding"), encSelect));
     const checks = el("div", { style: "display:flex;gap:18px;flex-wrap:wrap" });
@@ -279,12 +304,14 @@ export default function createViews(g) {
 
     const refreshPreview = () => {
       let rows;
-      if (scopeSelect.value === "all") rows = App.viewIndices();
-      else if (scopeSelect.value === "filtered") rows = App.viewIndices();
+      if (scopeSelect.value === "all") rows = state.rows.map((_, i) => i).filter((i) => delCheck.checked || !state.rows[i].del);
+      else if (scopeSelect.value === "filtered") rows = App.viewIndices(delCheck.checked);
       else rows = state.sel.row >= 0 ? [state.sel.row] : [];
       preview.textContent = T("export.preview", { rows: rows.length, fields: App.visibleFields().length });
     };
     scopeSelect.addEventListener("change", refreshPreview);
+    delCheck.addEventListener("change", refreshPreview);
+    syncFormatControls();
     refreshPreview();
 
     App.modal({
@@ -298,17 +325,19 @@ export default function createViews(g) {
           primary: true,
           onClick: () => {
             let rows;
-            if (scopeSelect.value === "row") rows = state.sel.row >= 0 ? [state.sel.row] : [];
-            else rows = App.viewIndices();
+            if (scopeSelect.value === "all") rows = state.rows.map((_, i) => i);
+            else if (scopeSelect.value === "filtered") rows = App.viewIndices(delCheck.checked);
+            else rows = state.sel.row >= 0 ? [state.sel.row] : [];
             App.exportTable({
               format: formatSelect.value,
               rows,
               includeDeleted: delCheck.checked,
-              encoding: encSelect.value === "gbk" ? "gbk" : encSelect.value === "utf-16le" ? "utf-16le" : "utf-8",
+              encoding: encSelect.value,
               delimiter: delimSelect.value === "\\t" ? "\t" : delimSelect.value,
               bom: bomCheck.checked,
               filename: nameInput.value.trim() || base + ".csv",
               scope: scopeSelect.value,
+              dialect: dialectSelect.value,
             });
           },
         },
@@ -351,10 +380,14 @@ export default function createViews(g) {
       return;
     }
 
-    const hasBom = bytes.length > 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+    const hasBom = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+    const decodeCsv = encoding => DBF.decodeBytes(
+      hasBom && encoding === "utf-8" ? bytes.subarray(3) : bytes,
+      encoding,
+    ).replace(/^\uFEFF/, "");
     let text = "";
-    let guessed = hasBom ? "utf-8" : "utf-8";
-    if (hasBom) text = new TextDecoder("utf-8").decode(bytes.subarray(3));
+    let guessed = "utf-8";
+    if (hasBom) text = decodeCsv(guessed);
     else {
       try {
         text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
@@ -364,7 +397,7 @@ export default function createViews(g) {
       }
     }
 
-    const firstLine = text.split(/\r?\n/)[0] || "";
+    const firstLine = text.split(/\r\n|\n|\r/)[0] || "";
     const delimGuess = DBF.sniffDelimiter(firstLine);
     const delimSelect = select(
       [
@@ -375,7 +408,10 @@ export default function createViews(g) {
       ],
       delimGuess
     );
-    const encSelect = select(DBF.ENCODING_CHOICES.map((c) => ({ id: c.id, label: c.label })), guessed);
+    const encSelect = select(
+      DBF.ENCODING_CHOICES.map((c) => ({ id: c.id, label: c.label })),
+      guessed
+    );
     const headerCheck = el("input", { type: "checkbox", checked: "checked" });
     const inferCheck = el("input", { type: "checkbox", checked: "checked" });
     const nameInput = input({ value: stem(src.name) + ".dbf" });
@@ -397,8 +433,8 @@ export default function createViews(g) {
     body.appendChild(formRow("preview", preview));
 
     const compute = () => {
-      const sep = delimSelect.value === "\t" ? "\t" : delimSelect.value;
-      const parsed = DBF.parseCsv(text, { separator: sep, hasHeader: headerCheck.checked });
+      const sep = delimSelect.value === "\\t" ? "\t" : delimSelect.value;
+      const parsed = DBF.parseCsv(decodeCsv(encSelect.value), { separator: sep, hasHeader: headerCheck.checked });
       const fields = inferCheck.checked ? DBF.inferFields(parsed.header, parsed.rows, 500) : parsed.header.map((h) => ({ name: h, type: "C", length: 40, decimals: 0 }));
       return { parsed, fields };
     };
@@ -410,6 +446,7 @@ export default function createViews(g) {
       preview.textContent = lines.join("\n");
     };
     delimSelect.addEventListener("change", refresh);
+    encSelect.addEventListener("change", refresh);
     headerCheck.addEventListener("change", refresh);
     refresh();
 
@@ -425,18 +462,31 @@ export default function createViews(g) {
           onClick: () => {
             try {
               const { parsed, fields } = compute();
-              const out = DBF.buildDbf({ fields, rows: parsed.rows, encoding: "gbk" });
+              const encoding = DBF.canEncode(encSelect.value) ? encSelect.value : "utf-8";
+              for (const [i, field] of fields.entries()) {
+                if (field.type !== "C") continue;
+                for (const row of parsed.rows) {
+                  const width = DBF.encodeChecked(row[i] ?? "", encoding).length;
+                  if (width > 254) throw new Error(T("field.length") + " · " + field.name);
+                  field.length = Math.max(field.length, width);
+                }
+              }
+              const out = DBF.buildDbf({
+                fields,
+                rows: parsed.rows,
+                encoding,
+                ldid: DBF.encodingLdid(encoding),
+              });
               App.adopt(nameInput.value.trim() || "IMPORT.DBF", out.bytes);
               App.toast(T("msg.opened", { name: nameInput.value }), "ok");
             } catch (err) {
               App.toast(T("msg.importFail", { err: String(err.message || err) }), "err");
+              return false;
             }
           },
         },
       ],
     });
-
-    void encSelect;
   }
 
   /* -------------------------------------------------------------- new table */
@@ -654,6 +704,90 @@ export default function createViews(g) {
     columnsMenu(App.ui.app.querySelector("#columnsBtn"));
   }
 
+  /* ------------------------------------------------------------ word search */
+
+  /** Cross-field finder (the reference tool calls this "Word Search"). */
+  function wordSearchDialog() {
+    const state = App.state;
+    if (!state.header) {
+      App.toast(T("msg.noSource"), "warn");
+      return;
+    }
+    const fields = state.header.fields;
+    const dict = g.DBF_DICT;
+    const MAX = 300;
+    const debounce = (fn, ms) => {
+      let t = 0;
+      return (...args) => {
+        clearTimeout(t);
+        t = setTimeout(() => fn(...args), ms);
+      };
+    };
+
+    const input = el("input", { type: "search", class: "input ws-input", placeholder: T("search.placeholder"), autocomplete: "off" });
+    const caseBox = el("input", { type: "checkbox" });
+    caseBox.checked = !!state.prefs.searchCase;
+    const wholeBox = el("input", { type: "checkbox" });
+    wholeBox.checked = !!state.prefs.searchWhole;
+    const summary = el("div", { class: "ws-summary" });
+    const list = el("div", { class: "ws-list", role: "listbox" });
+
+    const body = el("div", { class: "ws-body" });
+    body.append(
+      el("div", { class: "ws-bar" }, input),
+      el("div", { class: "ws-opts" }, [
+        el("label", { class: "check-row" }, [caseBox, el("span", { text: T("search.case") })]),
+        el("label", { class: "check-row" }, [wholeBox, el("span", { text: T("search.whole") })]),
+      ]),
+      el("p", { class: "hint", text: T("search.wordHint") }),
+      summary,
+      list,
+    );
+
+    const run = () => {
+      const term = input.value;
+      state.prefs.searchCase = caseBox.checked;
+      state.prefs.searchWhole = wholeBox.checked;
+      const hits = term.trim() ? App.findMatches(term, -1, MAX) : [];
+      list.replaceChildren();
+      if (!term.trim()) {
+        summary.textContent = T("search.blank");
+        return;
+      }
+      summary.textContent = hits.length
+        ? T("search.results", { n: hits.length }) + (hits.length > MAX ? " · " + T("search.limit", { n: MAX }) : "")
+        : T("search.noResult");
+      for (const hit of hits.slice(0, MAX)) {
+        const field = fields[hit.col];
+        const row = state.rows[hit.row];
+        const info = dict ? dict.describeField(state.source ? state.source.name : "", field.name) : null;
+        const btn = el("button", { class: "ws-item", type: "button", role: "option" },
+          el("span", { class: "ws-where", text: "#" + (hit.row + 1) + " · " + field.name + (info && info.cn ? " · " + info.cn : "") }),
+          el("span", { class: "ws-val", text: row && row.v ? String(row.v[hit.col] == null ? "" : row.v[hit.col]).slice(0, 160) : "" }),
+        );
+        btn.addEventListener("click", () => {
+          App.closeModal();
+          App.selectCell(hit.row, hit.col);
+        });
+        list.appendChild(btn);
+      }
+    };
+
+    const debounced = debounce(run, 180);
+    input.addEventListener("input", debounced);
+    caseBox.addEventListener("change", run);
+    wholeBox.addEventListener("change", run);
+
+    App.modal({
+      title: T("search.wordTitle"),
+      body,
+      wide: true,
+      actions: [{ label: T("common.close") }],
+    });
+    setTimeout(() => input.focus(), 30);
+    run();
+  }
+
   /* --------------------------------------------------------------- encoding */
 
   /** decode the first text cells with a candidate encoding, for the dialog preview */
@@ -790,7 +924,7 @@ export default function createViews(g) {
       : "";
     const repo = "https://github.com/qingkong9579/dbx.dbf";
     const rows = [
-      [T("dlg.about.version"), "0.3.6"],
+      [T("dlg.about.version"), "0.3.9"],
       [T("dlg.about.author"), T("dlg.about.authorName")],
       [T("dlg.about.source"), repo, true],
       [T("info.version"), "DBF II / III / IV / FoxPro 2.x / 2.5"],
@@ -833,4 +967,5 @@ export default function createViews(g) {
   App.columnsDialog = columnsDialog;
   App.encodingDialog = encodingDialog;
   App.aboutDialog = aboutDialog;
+  App.wordSearchDialog = wordSearchDialog;
 }

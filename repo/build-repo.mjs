@@ -96,6 +96,9 @@ for (const file of ['json-workbench.js', 'LICENSE', 'third-party-notices.txt']) 
 for (const file of ['frame-content.js', 'runtime/toolbox-host.js', 'runtime/vendor/echarts/echarts.min.js', 'LICENSE']) {
   if (!files.has('ui/tools/dataconvert/' + file)) throw new Error('数据转换资源不完整，请先运行 npm run build:data-converter');
 }
+for (const file of ['bundle/frame-content.js', 'bundle/diagram-editor.js', 'runtime/drawio/index.html', 'runtime/drawio/math4/es5/startup.js', 'LICENSE', 'THIRD_PARTY_NOTICES.md']) {
+  if (!files.has('ui/tools/diagrams/' + file)) throw new Error('流程图资源不完整，请先运行 npm run build:diagrams');
+}
 const sortedNames = [...files.keys()].sort();
 const checksumMap = {};
 for (const name of sortedNames) checksumMap[name] = crypto.createHash('sha256').update(files.get(name)).digest('hex');

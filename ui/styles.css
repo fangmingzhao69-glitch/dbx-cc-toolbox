@@ -325,7 +325,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .tool-pane { display: none; flex: 1; min-height: 0; flex-direction: column; }
 .tool-pane.active { display: flex; }
 .cc-json-workbench { display: flex; flex: 1; min-height: 0; min-width: 0; }
-.cc-dataconvert-frame { display: block; flex: 1; width: 100%; min-height: 0; border: 0; background: var(--cc-tool-bg); }
+.cc-dataconvert-frame, .cc-workbench-frame { display: block; flex: 1; width: 100%; min-height: 0; border: 0; background: var(--cc-tool-bg); }
 @media print {
   .print-dbf-studio .app,
   .print-dbf-studio .workspace,

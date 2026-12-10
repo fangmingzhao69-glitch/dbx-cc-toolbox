@@ -8,6 +8,7 @@ import mountImport from '../tools/import/index.js';
 import mountQuickSheet from '../tools/quicksheet/index.js';
 import mountValidation from '../tools/validation/index.js';
 import mountDrawboard from '../tools/drawboard/index.js';
+import mountDiagrams from '../tools/diagrams/index.js';
 import mountInvoice from '../tools/invoice/index.js';
 import mountPrintTools from '../tools/printtools/index.js';
 import mountDbfStudio from '../tools/dbfstudio/index.js';
@@ -37,6 +38,7 @@ export const toolGroups = [
   ] },
   { label: '辅助工具', tools: [
     { id: 'drawboard', title: '在线绘图工具', mount: mountDrawboard },
+    { id: 'diagrams', title: '流程图与架构图', mount: mountDiagrams },
     { id: 'invoice', title: '发票打印操作', mount: mountInvoice },
     { id: 'printtools', title: '票据与证件排版', mount: mountPrintTools },
   ] },

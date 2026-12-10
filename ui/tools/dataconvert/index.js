@@ -1,22 +1,8 @@
-const types = {
-  'background': 'bg', 'card': 'surface', 'foreground': 'text',
-  'muted-foreground': 'muted', 'muted': 'raised', 'border': 'border-strong',
-  'primary': 'accent', 'primary-foreground': 'accent-ink',
-  'destructive': 'danger',
-};
+import { toolboxTheme } from '../../shared/workbench-theme.js';
 const storageKeys = new Set(['navLayout', 'navCustom', 'lastFeature', 'datasqlSqlHeight', 'datasqlDraft']);
 
-function environment() {
-  const root = document.documentElement;
-  const css = getComputedStyle(root);
-  const read = name => css.getPropertyValue('--cc-tool-' + name).trim();
-  const tokens = Object.fromEntries(Object.entries(types).map(([name, source]) => ['--color-' + name, read(source)]));
-  Object.assign(tokens, { '--font-sans': read('font'), '--font-mono': read('mono'),
-    '--radius-md': read('radius'), '--radius-lg': '8px' });
-  return { appearance: root.dataset.theme === 'dark' ? 'dark' : 'light', tokens };
-}
-
 export default function mountDataConverter(ctx, panel) {
+  const environment = () => toolboxTheme(panel.ownerDocument);
   const frame = panel.ownerDocument.createElement('iframe');
   frame.className = 'cc-dataconvert-frame';
   frame.title = '数据格式转换';

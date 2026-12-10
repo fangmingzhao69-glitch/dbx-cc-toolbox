@@ -8,6 +8,7 @@
     "build:print-tools": "npm --prefix vendor/print-tools run build",
     "build:json-workbench": "npm --prefix vendor/ryn-json-grid run build:toolbox",
     "build:data-converter": "node scripts/build-data-converter.mjs",
+    "build:diagrams": "npm --prefix vendor/dbx-draw run build:toolbox",
     "test:route-b": "node test-route-b.mjs",
     "test:json:sidecar": "dotnet build sidecar/InvoiceSidecarNoWf -c Release && node test-json-sidecar.mjs",
     "test:json:host": "dotnet build sidecar/InvoiceSidecarNoWf -c Release && node test-json-host.mjs"

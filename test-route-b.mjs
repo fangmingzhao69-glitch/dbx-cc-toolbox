@@ -30,6 +30,14 @@ try {
     return { rows: [[7]], columns: [{ name: 'count' }], elapsedMs: 1 };
   });
   await page.exposeFunction('testCopy', text => { copied.push(text); });
+  await page.exposeFunction('testDrawAsset', async asset => {
+    const directory = path.join(root, 'tools', 'diagrams', 'runtime', 'drawio');
+    const file = path.resolve(root, asset);
+    assert.ok(file.startsWith(directory + path.sep), asset);
+    const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.xml': 'text/xml' };
+    const data = await fs.readFile(file);
+    return { contentType: types[path.extname(file)], dataBase64: data.toString('base64') };
+  });
   await page.setRequestInterception(true);
   page.on('request', async request => {
     if (!request.url().startsWith(base)) return request.continue();
@@ -59,7 +67,7 @@ try {
     'locale:"zh-CN",capabilities:{storage:true,connectionsApi:true,dataApi:true,clipboardRead:true,clipboardWrite:true,fileTransfer:{beginSave:true}},' +
     'storage:{get:key=>Promise.resolve(prefs.get(key)??null),set:(key,value)=>Promise.resolve(prefs.set(key,value)),delete:key=>Promise.resolve(prefs.delete(key))},' +
     'getConnections:()=>Promise.resolve([{id:"c1",name:"Test",dialect:"postgres",connected:true}]),queryData:request=>testQuery(request),' +
-    'saveFile:(info,bytes)=>testSave(info,Array.from(bytes)),copy:text=>testCopy(text),clipboard:{readText:async()=>JSON.stringify({clipboardValue:true})},workbench:{onClose:()=>{}},' +
+    'saveFile:(info,bytes)=>testSave(info,Array.from(bytes)),readAsset:file=>testDrawAsset(file),copy:text=>testCopy(text),clipboard:{readText:async()=>JSON.stringify({clipboardValue:true})},workbench:{onClose:()=>{}},' +
     'fileTransfer:{beginSave:async opts=>{saving={opts,bytes:[]};return {handleId:"file",chunkBytes:1024};},cancel:async()=>{},' +
     'write:async(_id,offset,data)=>{const bytes=typeof data==="string"?Array.from(atob(data), c=>c.charCodeAt(0)):Array.from(data);saving.bytes.push(...bytes);return {written:bytes.length,nextOffset:offset+bytes.length};},finish:async()=>testSave(saving.opts,saving.bytes)},' +
     'onContext:listener=>{connectionListener=listener;},' +
@@ -73,7 +81,7 @@ try {
   const frame = await (await page.$('iframe')).contentFrame();
   await frame.waitForSelector('.side-item[data-tool=xml]');
   const show = id => frame.click('[data-tool="' + id + '"]');
-  assert.equal(await frame.$$eval('.side-item', items => items.length), 17);
+  assert.equal(await frame.$$eval('.side-item', items => items.length), 18);
   await frame.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', {
     code: 'KeyK', key: 'K', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true,
   })));
@@ -597,6 +605,67 @@ try {
   await frame.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
   await converter.waitForFunction(() => document.documentElement.dataset.dbxTheme === 'light');
   console.log('PASS Data Converter sandbox, JSON/YAML, clipboard, offline chart and QR, and shared light/dark themes');
+
+  await show('diagrams');
+  const drawingFrame = await frame.waitForSelector('#tool-diagrams iframe');
+  const diagram = await drawingFrame.contentFrame();
+  await diagram.waitForSelector('.mini-bar', { visible: true, timeout: 25000 });
+  const fixtureXml = '<mxfile><diagram id="smoke" name="Example"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>' +
+    '<mxCell id="2" value="CC start" style="rounded=1;whiteSpace=wrap;html=1" vertex="1" parent="1">' +
+    '<mxGeometry x="30" y="30" width="120" height="50" as="geometry"/></mxCell></root></mxGraphModel></diagram></mxfile>';
+  await diagram.evaluate(xml => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([xml], 'cc-smoke.drawio', { type: 'application/xml' }));
+    const input = document.querySelector('input[type=file].hidden-input');
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change'));
+  }, fixtureXml);
+  await diagram.waitForFunction(() => window.__dbxDraw?.hasContent() && document.body.textContent.includes('CC start'));
+  const nextOutput = async selector => {
+    const previous = saved.length;
+    await diagram.click(selector);
+    for (let tries = 0; saved.length === previous && tries < 150; tries++) {
+      await new Promise(resolve => setTimeout(resolve, 30));
+    }
+    assert.equal(saved.length, previous + 1, selector);
+    return saved.at(-1);
+  };
+  const xmlFile = await nextOutput('.mini-bar .chip.primary');
+  assert.equal(xmlFile.fileName, 'cc-smoke.drawio');
+  assert.match(xmlFile.data.toString(), /<(mxfile|mxGraphModel)\b/);
+  const png = await nextOutput('.mini-bar button[data-export="png"]');
+  assert.equal(png.data.subarray(0, 4).toString('hex'), '89504e47');
+  const svg = await nextOutput('.mini-bar button[data-export="svg"]');
+  assert.match(svg.data.toString(), /<svg\b/);
+  assert.equal(await diagram.evaluate(() => window.__dbxDraw.isDirty()), false);
+  await frame.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+  await diagram.waitForFunction(() => document.documentElement.dataset.dbxTheme === 'dark');
+  assert.equal(await diagram.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-background').trim()), '#0f1f14');
+  await frame.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+  await show('json');
+  await show('diagrams');
+  assert.ok(await diagram.evaluate(() => document.body.textContent.includes('CC start')));
+  await diagram.evaluate(() => {
+    const ui = window.__dbxUi;
+    ui.setMathEnabled(true);
+    const graph = ui.editor.graph;
+    const model = graph.getModel();
+    model.setValue(model.getCell('2'), '\\(x^2\\)');
+    graph.refresh();
+  });
+  await diagram.waitForFunction(() => document.querySelector('.geDiagramContainer mjx-container svg'), { timeout: 20000 });
+  await diagram.evaluate(() => window.__dbxUi.actions.get('exit').funct());
+  await diagram.waitForSelector('[role=alertdialog]', { visible: true });
+  await diagram.click('[role=alertdialog] button:first-of-type');
+  await diagram.waitForSelector('[role=alertdialog]', { hidden: true });
+  assert.equal(await frame.$eval('#tool-diagrams', panel => panel.hidden), false);
+  await diagram.evaluate(() => window.__dbxUi.actions.get('exit').funct());
+  await diagram.waitForSelector('[role=alertdialog]', { visible: true });
+  await diagram.click('[role=alertdialog] button:nth-of-type(2)');
+  await frame.waitForFunction(() => !document.querySelector('#tool-diagrams iframe'));
+  assert.equal(await frame.$eval('#tool-drawboard', panel => panel.hidden), false);
+  console.log('PASS draw.io boots offline, imports editable XML, saves .drawio, exports PNG and SVG, and follows toolbox theme');
+  console.log('PASS offline TeX rendering and exit confirmation in the drawing editor');
 
   const lifecycle = await frame.evaluate(async assetBase => {
     const { createToolShell } = await import(assetBase + 'js/registry.js');

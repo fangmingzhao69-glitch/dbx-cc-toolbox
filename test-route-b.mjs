@@ -30,6 +30,24 @@ try {
     return { rows: [[7]], columns: [{ name: 'count' }], elapsedMs: 1 };
   });
   await page.exposeFunction('testCopy', text => { copied.push(text); });
+  const markdownPath = 'C:/fixtures/demo.md';
+  const markdownFiles = new Map([[markdownPath, '# 集成示例\r\n\r\n| A | B |\r\n|---|---|\r\n| 1 | 2 |\r\n']]);
+  const markdownCalls = [];
+  await page.exposeFunction('testMarkdown', (method, params) => {
+    markdownCalls.push({ method, params });
+    switch (method) {
+      case 'app/dataDir': return { dir: 'C:/drafts/markdown-editor' };
+      case 'fs/pickFile': return { path: markdownPath };
+      case 'fs/pickSaveFile': return { path: 'C:/fixtures/' + String(params.name).split(/[\\/]/).at(-1) };
+      case 'fs/read':
+        if (!markdownFiles.has(params.path)) throw new Error('missing fixture');
+        return { content: markdownFiles.get(params.path), mtime: 1000 };
+      case 'fs/write': markdownFiles.set(params.path, params.content); return { mtime: 1001 };
+      case 'fs/stat': return { exists: markdownFiles.has(params.path), mtime: 1000 };
+      case 'export/pdf': return { success: true, path: params.target };
+      default: throw new Error('unexpected Markdown request: ' + method);
+    }
+  });
   await page.exposeFunction('testDrawAsset', async asset => {
     const directory = path.join(root, 'tools', 'diagrams', 'runtime', 'drawio');
     const file = path.resolve(root, asset);
@@ -71,7 +89,7 @@ try {
     'fileTransfer:{beginSave:async opts=>{saving={opts,bytes:[]};return {handleId:"file",chunkBytes:1024};},cancel:async()=>{},' +
     'write:async(_id,offset,data)=>{const bytes=typeof data==="string"?Array.from(atob(data), c=>c.charCodeAt(0)):Array.from(data);saving.bytes.push(...bytes);return {written:bytes.length,nextOffset:offset+bytes.length};},finish:async()=>testSave(saving.opts,saving.bytes)},' +
     'onContext:listener=>{connectionListener=listener;},' +
-    'invoke:async (m)=>m==="dbf/info"?{source:"file",path:"req.dbf",encoding:"auto",allowWrite:false,tables:[{name:"req.dbf",size:' + Buffer.from(fixture, 'base64').length + '}]}:' +
+    'invoke:async (m,p)=>m.startsWith("markdown/")?testMarkdown(m.slice(9),p):m==="dbf/info"?{source:"file",path:"req.dbf",encoding:"auto",allowWrite:false,tables:[{name:"req.dbf",size:' + Buffer.from(fixture, 'base64').length + '}]}:' +
     'm==="dbf/read"?{dataBase64:"' + fixture + '",eof:true}:' +
     'm.endsWith("/open")?{id:"1"}:m.endsWith("/execute")?{length:4}:m.endsWith("/read")?{data:"bnVsbA==",length:4}:null};' +
     'window.emitTestContext=value=>connectionListener(value);</script>';
@@ -81,7 +99,7 @@ try {
   const frame = await (await page.$('iframe')).contentFrame();
   await frame.waitForSelector('.side-item[data-tool=xml]');
   const show = id => frame.click('[data-tool="' + id + '"]');
-  assert.equal(await frame.$$eval('.side-item', items => items.length), 18);
+  assert.equal(await frame.$$eval('.side-item', items => items.length), 19);
   await frame.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', {
     code: 'KeyK', key: 'K', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true,
   })));
@@ -666,6 +684,39 @@ try {
   assert.equal(await frame.$eval('#tool-drawboard', panel => panel.hidden), false);
   console.log('PASS draw.io boots offline, imports editable XML, saves .drawio, exports PNG and SVG, and follows toolbox theme');
   console.log('PASS offline TeX rendering and exit confirmation in the drawing editor');
+
+  await show('markdown');
+  const markdownHost = await frame.waitForSelector('#tool-markdown iframe');
+  const markdown = await markdownHost.contentFrame();
+  await markdown.waitForSelector('.titlebar .menu-trigger');
+  await markdown.click('.titlebar .menu-trigger');
+  await markdown.evaluate(() => [...document.querySelectorAll('.dropdown-menu button')]
+    .find(button => button.textContent.includes('打开文件…')).click());
+  await markdown.waitForFunction(() => document.querySelector('.ProseMirror h1')?.textContent === '集成示例');
+  const enterEdit = await markdown.$('.ProseMirror h1');
+  await enterEdit.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' updated');
+  await page.keyboard.down('Control');
+  await page.keyboard.press('s');
+  await page.keyboard.up('Control');
+  for (let count = 0; !markdownFiles.get(markdownPath).includes('updated') && count < 100; count++) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  const editedMarkdown = markdownFiles.get(markdownPath);
+  assert.match(editedMarkdown, /示例 updated/);
+  assert.ok(editedMarkdown.includes('| A | B |\r\n|---|---|\r\n| 1 | 2 |'));
+  await markdown.click('.mode-indicator');
+  await markdown.waitForFunction(() => document.querySelector('.cm-content')?.textContent.includes('updated'));
+  await frame.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+  await markdown.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+  assert.equal(await markdown.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg-page').trim()), '#0f1f14');
+  await frame.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+  await show('json');
+  await show('markdown');
+  assert.match(await markdown.$eval('.cm-content', content => content.textContent), /updated/);
+  assert.ok(markdownCalls.some(item => item.method === 'fs/read' && item.params.path === markdownPath));
+  console.log('PASS Markdown rich text, literal Markdown preservation, source mode, native routing and shared theme');
 
   const lifecycle = await frame.evaluate(async assetBase => {
     const { createToolShell } = await import(assetBase + 'js/registry.js');

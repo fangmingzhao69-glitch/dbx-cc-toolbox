@@ -2,18 +2,10 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 
-internal sealed class DbfSidecar : IDisposable
+internal sealed class JsonLineSidecar(string executable, string? argument = null) : IDisposable
 {
-    public static readonly string[] Methods =
-    [
-        "connection/test", "connection/connect", "connection/disconnect",
-        "dbf/info", "dbf/read", "dbf/write-begin", "dbf/write-chunk", "dbf/write-commit", "dbf/write-abort",
-    ];
-
     private Process? process;
     private long nextRequest;
-
-    public static bool Handles(string method) => Methods.Contains(method, StringComparer.Ordinal);
 
     public JsonElement Call(string method, JsonElement parameters)
     {
@@ -29,10 +21,10 @@ internal sealed class DbfSidecar : IDisposable
                 @params = parameters.ValueKind == JsonValueKind.Undefined ? (JsonElement?)null : parameters,
             }));
             var line = child.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(110)).GetAwaiter().GetResult();
-            if (line is null) throw new IOException("DBF 后端提前退出");
+            if (line is null) throw new IOException(executable + " 后端提前退出");
             using var response = JsonDocument.Parse(line);
             if (!response.RootElement.TryGetProperty("id", out var responseId) || responseId.GetInt64() != id)
-                throw new IOException("DBF 后端返回了错误的请求 ID");
+                throw new IOException(executable + " 返回了错误的请求 ID");
             return response.RootElement.Clone();
         }
         catch
@@ -46,16 +38,18 @@ internal sealed class DbfSidecar : IDisposable
     {
         if (process is { HasExited: false }) return process;
         process?.Dispose();
-        process = Process.Start(new ProcessStartInfo
+        var startInfo = new ProcessStartInfo
         {
-            FileName = Path.Combine(AppContext.BaseDirectory, "cc-dbf-sidecar.exe"),
+            FileName = Path.Combine(AppContext.BaseDirectory, executable),
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             StandardInputEncoding = new UTF8Encoding(false),
             StandardOutputEncoding = Encoding.UTF8,
-        }) ?? throw new IOException("无法启动 DBF 后端");
+        };
+        if (argument is not null) startInfo.ArgumentList.Add(argument);
+        process = Process.Start(startInfo) ?? throw new IOException("无法启动 " + executable);
         return process;
     }
 

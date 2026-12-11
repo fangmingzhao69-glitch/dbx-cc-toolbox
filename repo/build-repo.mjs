@@ -99,6 +99,10 @@ for (const file of ['frame-content.js', 'runtime/toolbox-host.js', 'runtime/vend
 for (const file of ['bundle/frame-content.js', 'bundle/diagram-editor.js', 'runtime/drawio/index.html', 'runtime/drawio/math4/es5/startup.js', 'LICENSE', 'THIRD_PARTY_NOTICES.md']) {
   if (!files.has('ui/tools/diagrams/' + file)) throw new Error('流程图资源不完整，请先运行 npm run build:diagrams');
 }
+for (const file of ['bundle/frame-content.js', 'bundle/editor.js', 'bundle/editor-style.js', 'bundle/licenses/PROJECT-MIT.txt', 'bundle/licenses/IML-EDITOR-LITE-MIT.txt', 'toolbox-host.js']) {
+  if (!files.has('ui/tools/markdown/' + file)) throw new Error('Markdown 资源不完整，请先运行 npm run build:markdown');
+}
+if (hasBackend && !files.has('bin/win-x64/cc-markdown-sidecar.exe')) throw new Error('缺少 Markdown 侧车');
 const sortedNames = [...files.keys()].sort();
 const checksumMap = {};
 for (const name of sortedNames) checksumMap[name] = crypto.createHash('sha256').update(files.get(name)).digest('hex');

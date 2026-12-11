@@ -50,6 +50,8 @@ if ($hasBackend) {
   if ($LASTEXITCODE -ne 0) { throw '侧车编译失败' }
   node scripts/build-dbf-sidecar.mjs
   if ($LASTEXITCODE -ne 0) { throw 'DBF 侧车编译失败' }
+  node scripts/build-markdown-sidecar.mjs
+  if ($LASTEXITCODE -ne 0) { throw 'Markdown 侧车编译失败' }
 } else {
   Write-Host '[2/6] 跳过侧车编译（纯前端插件）'
 }

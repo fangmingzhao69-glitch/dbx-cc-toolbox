@@ -2,7 +2,7 @@
 
 在 DBX 工作台里直接解析、浏览 JSON——不需要启动外部程序。
 
-当前自托管仓库版本为 **0.2.14（Windows x64）**。「辅助工具」新增流程图与架构图。在 DBX 插件中心刷新 cctoolbox.local 后可更新。详见 [0.2.14 更新说明](docs/release-0.2.14.md)。
+当前自托管仓库版本为 **0.2.15（Windows x64）**。「辅助工具」新增 Markdown 编辑器。在 DBX 插件中心刷新 cctoolbox.local 后可更新。详见 [0.2.15 更新说明](docs/release-0.2.15.md)。
 
 ![screenshot](docs/screenshot.png)
 

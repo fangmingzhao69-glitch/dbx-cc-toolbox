@@ -38,6 +38,10 @@ for (const file of ['bundle/frame-content.js', 'bundle/diagram-editor.js', 'runt
   if (!files.has('ui/tools/diagrams/' + file)) throw new Error('流程图资源不完整，请先运行 npm run build:diagrams');
 }
 if (!files.has('bin/win-x64/cc-dbf-sidecar.exe')) throw new Error('缺少 DBF 侧车，请先运行 node scripts/build-dbf-sidecar.mjs');
+for (const file of ['frame-content.js', 'editor.js', 'editor-style.js', 'licenses/PROJECT-MIT.txt', 'licenses/IML-EDITOR-LITE-MIT.txt']) {
+  if (!files.has('ui/tools/markdown/bundle/' + file)) throw new Error('Markdown 资源不完整，请先运行 npm run build:markdown');
+}
+if (!files.has('bin/win-x64/cc-markdown-sidecar.exe')) throw new Error('缺少 Markdown 侧车');
 if (!files.size) throw new Error('没有收集到插件文件');
 
 const sorted = [...files.keys()].sort();

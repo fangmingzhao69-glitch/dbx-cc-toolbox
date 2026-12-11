@@ -6,7 +6,7 @@
     "name": "CC 工具箱自托管仓库",
     "homepage": "https://fangmingzhao69-glitch.github.io/dbx-cc-toolbox/catalog/index.json"
   },
-  "generatedAt": "2026-12-10T15:44:12.619Z",
+  "generatedAt": "2026-12-11T03:58:17.249Z",
   "plugins": [
     {
       "id": "com.cctoolbox.jsongrid",
@@ -14,7 +14,7 @@
       "description": "在 DBX 工作台里直接解析 JSON：树形/表格视图、嵌套展开、格式化、高级筛选、导出。",
       "publisher": "cctoolbox",
       "license": "Apache-2.0",
-      "icon": "https://fangmingzhao69-glitch.github.io/dbx-cc-toolbox/plugins/com.cctoolbox.jsongrid/0.2.14/plugin.svg",
+      "icon": "https://fangmingzhao69-glitch.github.io/dbx-cc-toolbox/plugins/com.cctoolbox.jsongrid/0.2.15/plugin.svg",
       "tags": [
         "json",
         "grid",
@@ -28,20 +28,20 @@
         "host.filesystem",
         "host.clipboard:read"
       ],
-      "source": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/tree/v0.2.14",
-      "latestVersion": "0.2.14",
+      "source": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/tree/v0.2.15",
+      "latestVersion": "0.2.15",
       "versions": [
         {
-          "version": "0.2.14",
-          "releasedAt": "2026-12-10T15:44:12.619Z",
-          "releaseNotes": "# CC 工具箱 0.2.14\n\n- 「辅助工具」新增「流程图与架构图」，接入 DBX Draw 的离线 Draw.io 编辑器，可编辑流程图、架构图和 ER 图。\n- 支持导入和保存 `.drawio`／XML、导出 PNG 和 SVG、复制 XML，并随包提供 MathJax 公式资源。编辑器跟随工具箱的浅色和深色主题。\n- `Ctrl+S` 保存后留在编辑器。编辑器的「退出」会检查未保存的修改，并在确认后返回工具箱画板。最近文件仅保留在当前编辑会话。",
+          "version": "0.2.15",
+          "releasedAt": "2026-12-11T03:58:17.249Z",
+          "releaseNotes": "# CC 工具箱 0.2.15\n\n- 「辅助工具 → Markdown 编辑器」新增富文本与源码双模式、预览、查找替换、标签页、文件夹树、公式和 Mermaid。\n- 支持打开与保存本地 Markdown、恢复编辑会话，并导出 HTML、Word、PNG 和 PDF。PDF 使用本机 Edge 或 Chrome。\n- 编辑器默认跟随工具箱的明暗主题，也可单独选择亮、暗或护眼模式。",
           "artifacts": [
             {
               "target": "windows-x64",
-              "url": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/releases/download/repo-v0.2.14/com.cctoolbox.jsongrid-0.2.14-windows-x64.signed.dbxp",
-              "sha256": "7071edb249500c4bdd0cac276bf3b5d3c15c26ffcc52d400e3f01bf6bcde5266",
+              "url": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/releases/download/repo-v0.2.15/com.cctoolbox.jsongrid-0.2.15-windows-x64.signed.dbxp",
+              "sha256": "6b299078f373726857a37f9e4a654e919225fc5ce12dd9175a846a5db2f9ba35",
               "signingKeyId": "cctoolbox-local-2026",
-              "size": 60723907
+              "size": 66657660
             }
           ]
         }

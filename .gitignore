@@ -9,3 +9,6 @@ bin/
 sidecar/dist/
 sidecar/dist-nowf/
 sidecar/dist-trim/
+
+# Local upstream reference repositories retain their own Git histories.
+/_references/

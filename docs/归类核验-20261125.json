@@ -1,0 +1,17 @@
+{
+  "date": "2026-11-25",
+  "workspace": "E:\\cxgj\\AIgonzhuoqu\\XMWJ",
+  "moves": [
+    { "from": "_dbx", "to": "dbx-cc-toolbox/_references/dbx", "files": 7471, "bytes": 393211439, "sha256VerifiedDuringMove": true, "gitHead": "063f76d", "gitStatusUnchanged": true },
+    { "from": "_dbx-store-fork", "to": "dbx-cc-toolbox/_references/dbx-store", "files": 206, "bytes": 1910780, "sha256VerifiedDuringMove": true, "gitHead": "a03bcc3", "gitStatusUnchanged": true },
+    { "from": "_json-analysis", "to": "dbx-cc-toolbox/docs/json-analysis", "files": 96, "bytes": 45398282, "sha256VerifiedDuringMove": true },
+    { "from": "项目说明.md", "to": "dbx-cc-toolbox/docs/项目说明.md", "files": 1, "bytes": 13422, "sha256VerifiedDuringMove": true, "navigationUpdatedAfterMove": true }
+  ],
+  "originalFileCount": 7774,
+  "pluginRuntimeAndSigningKeyUnchangedDuringMove": true,
+  "referencesIgnoredByParentGit": true,
+  "originalExternalRecordDirectory": "E:\\cxgj\\AIgonzhuoqu\\项目清理备份\\XMWJ-资料归类-20261125",
+  "originalExternalRecordDirectoryPresentAtFollowupCheck": false,
+  "externalBackupsDeletedByUser": true,
+  "note": "本记录依据移动脚本已完成的逐文件 SHA-256 核验结果保存。用户已确认删除外部备份，本文件不包含原始逐文件哈希清单。"
+}

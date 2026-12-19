@@ -99,7 +99,7 @@ try {
   const frame = await (await page.$('iframe')).contentFrame();
   await frame.waitForSelector('.side-item[data-tool=xml]');
   const show = id => frame.click('[data-tool="' + id + '"]');
-  assert.equal(await frame.$$eval('.side-item', items => items.length), 19);
+  assert.equal(await frame.$$eval('.side-item', items => items.length), 20);
   await frame.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', {
     code: 'KeyK', key: 'K', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true,
   })));
@@ -717,6 +717,33 @@ try {
   assert.match(await markdown.$eval('.cm-content', content => content.textContent), /updated/);
   assert.ok(markdownCalls.some(item => item.method === 'fs/read' && item.params.path === markdownPath));
   console.log('PASS Markdown rich text, literal Markdown preservation, source mode, native routing and shared theme');
+
+  await show('spliteditor');
+  await frame.waitForFunction(() => document.querySelector('#se-hint')?.textContent.includes('就绪'));
+  await frame.type('#se-text-left', 'CSP left');
+  await frame.type('#se-text-right', 'CSP right');
+  assert.equal(await frame.$eval('#se-text-right', el => el.value), 'CSP right');
+  assert.equal(await frame.$eval('#se-text-left', el => getComputedStyle(el).whiteSpace), 'pre-wrap');
+  await frame.click('#se-wrap');
+  assert.equal(await frame.$eval('#se-text-left', el => getComputedStyle(el).whiteSpace), 'pre');
+  await frame.click('#se-wrap');
+  const beforeSplitSave = saved.length;
+  await frame.click('#se-save-left');
+  for (let tries = 0; saved.length === beforeSplitSave && tries < 100; tries++) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  assert.equal(saved.length, beforeSplitSave + 1);
+  assert.equal(saved.at(-1).fileName, '未命名-左.txt');
+  assert.equal(saved.at(-1).data.toString('utf8'), 'CSP left');
+  await frame.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+  assert.equal(await frame.$eval('#se-text-left', el => getComputedStyle(el).color), 'rgb(215, 234, 217)');
+  assert.equal(await frame.$eval('#se-text-left', el => getComputedStyle(el).backgroundColor), 'rgb(15, 31, 20)');
+  await frame.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+  await frame.type('#tool-search', 'Split Editor');
+  assert.deepEqual(await frame.$$eval('.side-item:not([hidden])', items => items.map(item => item.dataset.tool)), ['spliteditor']);
+  await frame.$eval('#tool-search', el => { el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); });
+  await show('json');
+  console.log('PASS Split Editor dual panes, wrap, save, alias search and shared theme in the strict-CSP sandbox');
 
   const lifecycle = await frame.evaluate(async assetBase => {
     const { createToolShell } = await import(assetBase + 'js/registry.js');

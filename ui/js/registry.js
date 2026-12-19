@@ -10,6 +10,7 @@ import mountValidation from '../tools/validation/index.js';
 import mountDrawboard from '../tools/drawboard/index.js';
 import mountDiagrams from '../tools/diagrams/index.js';
 import mountMarkdown from '../tools/markdown/index.js';
+import mountSplitEditor from '../tools/spliteditor/index.js';
 import mountInvoice from '../tools/invoice/index.js';
 import mountPrintTools from '../tools/printtools/index.js';
 import mountDbfStudio from '../tools/dbfstudio/index.js';
@@ -41,6 +42,7 @@ export const toolGroups = [
     { id: 'drawboard', title: '在线绘图工具', mount: mountDrawboard },
     { id: 'diagrams', title: '流程图与架构图', mount: mountDiagrams },
     { id: 'markdown', title: 'Markdown 编辑器', mount: mountMarkdown },
+    { id: 'spliteditor', title: '拆分编辑器', keywords: ['Split Editor', '分栏编辑窗口', '双栏编辑视图'], mount: mountSplitEditor },
     { id: 'invoice', title: '发票打印操作', mount: mountInvoice },
     { id: 'printtools', title: '票据与证件排版', mount: mountPrintTools },
   ] },
@@ -82,6 +84,7 @@ export function createToolShell({ sidebar, main, title, actions, context, groups
       button.className = 'side-item';
       button.dataset.tool = tool.id;
       button.textContent = tool.title;
+      if (tool.keywords?.length) button.title = tool.title + '（' + tool.keywords.join(' · ') + '）';
       button.setAttribute('aria-controls', 'tool-' + tool.id);
       sidebar.appendChild(button);
 
@@ -106,7 +109,7 @@ export function createToolShell({ sidebar, main, title, actions, context, groups
     for (const section of sections) {
       let visible = false;
       for (const record of section.records) {
-        const searchable = [record.tool.title, record.tool.id, section.label].join(' ').toLowerCase();
+        const searchable = [record.tool.title, record.tool.id, ...(record.tool.keywords || []), section.label].join(' ').toLowerCase();
         record.button.hidden = !words.every(word => searchable.includes(word));
         if (!record.button.hidden) { count++; visible = true; }
       }

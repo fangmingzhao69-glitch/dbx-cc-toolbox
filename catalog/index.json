@@ -6,7 +6,7 @@
     "name": "CC 工具箱自托管仓库",
     "homepage": "https://fangmingzhao69-glitch.github.io/dbx-cc-toolbox/catalog/index.json"
   },
-  "generatedAt": "2026-12-19T01:45:52.898Z",
+  "generatedAt": "2026-12-19T02:06:41.319Z",
   "plugins": [
     {
       "id": "com.cctoolbox.jsongrid",
@@ -14,7 +14,7 @@
       "description": "在 DBX 工作台里直接解析 JSON：树形/表格视图、嵌套展开、格式化、高级筛选、导出。",
       "publisher": "cctoolbox",
       "license": "Apache-2.0",
-      "icon": "https://fangmingzhao69-glitch.github.io/dbx-cc-toolbox/plugins/com.cctoolbox.jsongrid/0.2.16/plugin.svg",
+      "icon": "https://fangmingzhao69-glitch.github.io/dbx-cc-toolbox/plugins/com.cctoolbox.jsongrid/0.2.17/plugin.svg",
       "tags": [
         "json",
         "grid",
@@ -28,20 +28,20 @@
         "host.filesystem",
         "host.clipboard:read"
       ],
-      "source": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/tree/v0.2.16",
-      "latestVersion": "0.2.16",
+      "source": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/tree/v0.2.17",
+      "latestVersion": "0.2.17",
       "versions": [
         {
-          "version": "0.2.16",
-          "releasedAt": "2026-12-19T01:45:52.899Z",
-          "releaseNotes": "# CC 工具箱 0.2.16\n\n- 「辅助工具」新增「拆分编辑器（Split Editor，分栏编辑窗口 / 双栏编辑视图）」：左右并排的两个文本编辑区，可分别输入、打开和保存文本文件，也支持把文件拖入对应一侧。\n- 每栏带行号、自动换行、光标行列与行数/字符统计；拖动中间的分隔条调整宽度，双击或点「重置分栏」恢复 50 / 50，也可用方向键微调。\n- 支持交换左右、同步滚动、镜像编辑（两侧内容不同时会先询问以哪一侧为准，不会直接覆盖）、载入示例和清空两侧。\n- 会话自动保存在本机，重新打开插件后恢复文本、文件名、分栏比例与开关；在工具搜索里输入 Split Editor、分栏编辑窗口或双栏编辑视图也能找到它。",
+          "version": "0.2.17",
+          "releasedAt": "2026-12-19T02:06:41.319Z",
+          "releaseNotes": "# CC 工具箱 0.2.17\n\n- 左侧工具菜单栏不再是固定 190px，而是按最长的菜单名（含按钮内边距与分隔留白）自动计算宽度。\n- 工具名完整显示，不再出现省略号；工具区获得更宽的可用空间，菜单项与搜索框在筛选时宽度保持稳定。",
           "artifacts": [
             {
               "target": "windows-x64",
-              "url": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/releases/download/repo-v0.2.16/com.cctoolbox.jsongrid-0.2.16-windows-x64.signed.dbxp",
-              "sha256": "e24463e8576c2c194e935d8bf997717b8b287ad5e9139a8dea3764d041db9c9a",
+              "url": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/releases/download/repo-v0.2.17/com.cctoolbox.jsongrid-0.2.17-windows-x64.signed.dbxp",
+              "sha256": "3958f698905ebe8b1a269b29e97313d05acfd3614c4486930b412422a1c38ef7",
               "signingKeyId": "cctoolbox-local-2026",
-              "size": 66669645
+              "size": 66670333
             }
           ]
         }

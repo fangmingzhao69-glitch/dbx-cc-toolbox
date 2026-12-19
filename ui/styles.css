@@ -302,7 +302,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 }
 
 /* ---------- 工具箱外壳 ---------- */
-.workspace { display: grid; grid-template-columns: 190px minmax(0, 1fr); min-height: 0; }
+.workspace { display: grid; grid-template-columns: var(--sidebar-width, 190px) minmax(0, 1fr); min-height: 0; }
 .sidebar {
   display: flex; flex-direction: column; gap: 2px; padding: 8px 6px;
   background: var(--surface); border-right: 1px solid var(--border-strong); overflow-y: auto;

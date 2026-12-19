@@ -103,6 +103,31 @@ export function createToolShell({ sidebar, main, title, actions, context, groups
   }
   sidebar.appendChild(searchEmpty);
 
+  // 左侧菜单栏宽度 = 最长的工具名 + 按钮内边距 + 侧栏留白/滚动条槽。
+  // 用探针实际量文本宽度（含字体、字距与当前缩放），筛选隐藏按钮时宽度保持不变。
+  (function fitSidebarToLongestTitle() {
+    const view = doc.defaultView;
+    const probe = doc.createElement('span');
+    probe.className = 'side-item';
+    probe.setAttribute('aria-hidden', 'true');
+    probe.style.cssText = 'position:absolute;left:-9999px;top:0;display:inline-block;width:max-content;visibility:hidden;pointer-events:none;';
+    sidebar.appendChild(probe);
+    let widest = 0;
+    for (const record of tools.values()) {
+      probe.textContent = record.tool.title;
+      widest = Math.max(widest, probe.getBoundingClientRect().width);
+    }
+    probe.remove();
+    if (!(widest > 0)) return;
+    const zoom = Number.parseFloat(view.getComputedStyle(doc.body).zoom) || 1;
+    const style = view.getComputedStyle(sidebar);
+    const extra = (Number.parseFloat(style.paddingLeft) || 0) + (Number.parseFloat(style.paddingRight) || 0)
+      + (sidebar.offsetWidth - sidebar.clientWidth);
+    const width = Math.ceil(widest / zoom + extra);
+    const host = sidebar.closest('.workspace') || sidebar.parentElement;
+    host.style.setProperty('--sidebar-width', width + 'px');
+  })();
+
   function filterTools() {
     const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     let count = 0;

@@ -204,6 +204,25 @@ check('切换后保留高亮选中', restoredStatus.length > 0);
 // 工具箱多工具
 const sideCount = await page.evaluate(() => document.querySelectorAll('.side-item').length);
 check('侧边栏包含全部工具', sideCount >= 10);
+const sidebarFit = await page.evaluate(() => {
+  const sidebar = document.querySelector('#sidebar');
+  const items = [...sidebar.querySelectorAll('.side-item')];
+  const probe = document.createElement('span');
+  probe.className = 'side-item';
+  probe.style.cssText = 'position:absolute;left:-9999px;top:0;display:inline-block;width:max-content;visibility:hidden;pointer-events:none;';
+  sidebar.appendChild(probe);
+  let natural = 0;
+  for (const item of items) { probe.textContent = item.textContent; natural = Math.max(natural, probe.getBoundingClientRect().width); }
+  probe.remove();
+  const style = getComputedStyle(sidebar);
+  const chrome = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0) + (sidebar.offsetWidth - sidebar.clientWidth);
+  return {
+    width: sidebar.getBoundingClientRect().width,
+    expected: Math.ceil(natural + chrome),
+    clipped: items.filter(item => item.scrollWidth > item.clientWidth + 1).length,
+  };
+});
+check('左侧菜单栏宽度按最长菜单名自适应', sidebarFit.width === sidebarFit.expected && sidebarFit.width < 190 && sidebarFit.clipped === 0, JSON.stringify(sidebarFit));
 await page.evaluate(() => { document.querySelector('[data-tool="jsondiff"]').click(); });
 await new Promise((r) => setTimeout(r, 300));
 const diffPane = await page.evaluate(() => ({

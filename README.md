@@ -2,7 +2,7 @@
 
 在 DBX 工作台里直接解析、浏览 JSON——不需要启动外部程序。
 
-当前自托管仓库版本为 **0.2.16（Windows x64）**。「辅助工具」新增拆分编辑器（Split Editor）。在 DBX 插件中心刷新 cctoolbox.local 后可更新。详见 [0.2.16 更新说明](docs/release-0.2.16.md)。
+当前自托管仓库版本为 **0.2.17（Windows x64）**。左侧工具菜单宽度改为按最长菜单名自适应。在 DBX 插件中心刷新 cctoolbox.local 后可更新。详见 [0.2.17 更新说明](docs/release-0.2.17.md)。
 
 ## 项目文档与参考资料
 

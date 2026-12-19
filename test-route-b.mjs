@@ -287,7 +287,9 @@ try {
   });
   await frame.waitForFunction(() => document.querySelector('.cc-json-workbench-surface').shadowRoot
     .querySelector('.cm-content').textContent.includes('clipboardValue'));
-  await page.$eval('iframe', iframe => { iframe.style.width = '800px'; });
+  // The sidebar now fits its longest title (~147px) instead of a fixed 190px, so the
+  // workbench needs a slightly narrower iframe to cross its 640px stacked-layout breakpoint.
+  await page.$eval('iframe', iframe => { iframe.style.width = '760px'; });
   const narrow = await frame.$eval(jsonGrid + '.workbench', pane => {
     const handle = pane.querySelector('.resize-handle');
     return { columns: getComputedStyle(pane).gridTemplateColumns, cursor: getComputedStyle(handle).cursor };
@@ -689,7 +691,7 @@ try {
   const markdownHost = await frame.waitForSelector('#tool-markdown iframe');
   const markdown = await markdownHost.contentFrame();
   await markdown.waitForSelector('.titlebar .menu-trigger');
-  await markdown.click('.titlebar .menu-trigger');
+  await markdown.evaluate(() => document.querySelector('.titlebar .menu-trigger').click());
   await markdown.evaluate(() => [...document.querySelectorAll('.dropdown-menu button')]
     .find(button => button.textContent.includes('打开文件…')).click());
   await markdown.waitForFunction(() => document.querySelector('.ProseMirror h1')?.textContent === '集成示例');

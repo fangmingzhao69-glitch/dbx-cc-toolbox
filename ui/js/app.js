@@ -817,7 +817,6 @@ function extractJsonFromContext(context) {
       return { ...tab, id, title: String(tab.title || '解析 ' + (i + 1)).slice(0,30), text: typeof tab.text === 'string' ? tab.text : '', splitRatio: ratio, revision: 0 };
     }); state.activeId = state.tabs.some(t => t.id === stored.activeId) ? stored.activeId : state.tabs[0].id;
   } else { state.tabs = [{ id:'tab-1', title:'解析 1', text:JSON.stringify(SAMPLE,null,2), splitRatio: legacySplit, revision:0 }]; state.activeId = 'tab-1'; }
-  activateTab(state.activeId, { saveCurrent:false }); editor.readOnly = false; startupButtons.forEach(button => { button.disabled = false; }); window.__ccToast = toast;
   const zoom = Number(hostAdapter.get('cc-toolbox-zoom', '1'));
   if (zoom >= .85 && zoom <= 1.35) document.body.style.zoom = String(Math.round(zoom * 100) / 100);
   const preferences = createPreferences(hostAdapter.bridge);
@@ -835,6 +834,14 @@ function extractJsonFromContext(context) {
   document.getElementById('open-json-grid').addEventListener('click', () => {
     shell.receive('jsonworkbench', { name: currentTab()?.title || 'JSON', text: editor.value });
   });
+  // 先让侧栏菜单完成首帧绘制，再解析/渲染恢复的 JSON 页签（大文档时菜单不必等它）。
+  await new Promise(resolve => {
+    let settled = false;
+    const finish = () => { if (settled) return; settled = true; clearTimeout(fallback); resolve(); };
+    const fallback = setTimeout(finish, 120);
+    requestAnimationFrame(() => setTimeout(finish, 0));
+  });
+  activateTab(state.activeId, { saveCurrent:false }); editor.readOnly = false; startupButtons.forEach(button => { button.disabled = false; }); window.__ccToast = toast;
   const close = async () => {
     saveActiveState();
     await Promise.all([flushSession(), shell.dispose(), preferences.flush()]);

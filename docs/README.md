@@ -6,6 +6,7 @@
 - [项目维护与发布约定](../AGENTS.md)
 - [路线 B 实施方案](route-b-implementation-plan.md)
 - [拆分编辑器（Split Editor）设计](split-editor-design.md)
+- [各工具文件大小限制（0.2.18 检查）](file-size-limits.md)
 - [JSON 修复与验证结果](json-module-fix-results.md)
 - [0.2.7 更新说明](release-0.2.7.md)
 

@@ -1,6 +1,8 @@
 import { escapeHtml } from '../../js/json-grid.js';
-import { csvTable, readCsvFile } from '../../shared/csv.js';
+import { indexCsv, readCsvFile } from '../../shared/csv.js';
 import template from './template.js';
+
+const PREVIEW_MAX_BYTES = 256 * 1024 * 1024;
 
 const PAGE_ROWS = 100;
 const PAGE_COLS = 50;
@@ -42,7 +44,7 @@ export default function mount({ toast }, panel) {
     host.innerHTML = '<table class="jgrid objarray"><thead><tr><th class="rownum">#</th>' +
       columns.map(name => '<th scope="col">' + escapeHtml(name) + '</th>').join('') + '</tr></thead><tbody>' +
       matches.slice(start, start + PAGE_ROWS).map(index => '<tr class="row"><td class="rownum">' + (index + 1) + '</td>' +
-        fileData.rows[index].slice(firstCol, firstCol + PAGE_COLS).map(value => '<td class="val">' + escapeHtml(value) + '</td>').join('') +
+        fileData.row(index).slice(firstCol, firstCol + PAGE_COLS).map(value => '<td class="val">' + escapeHtml(value) + '</td>').join('') +
       '</tr>').join('') + '</tbody></table>' +
       (!matches.length ? '<div class="tool-empty">没有匹配的数据</div>' : '');
     host.scrollTo(0, 0);
@@ -50,10 +52,7 @@ export default function mount({ toast }, panel) {
   function filter() {
     if (!fileData) return;
     const query = search.value.trim().toLowerCase();
-    matches = [];
-    fileData.rows.forEach((row, index) => {
-      if (!query || row.some(value => value.toLowerCase().includes(query))) matches.push(index);
-    });
+    matches = fileData.matches(query);
     page = 0;
     render();
   }
@@ -73,10 +72,12 @@ export default function mount({ toast }, panel) {
     reset('正在读取 ' + file.name);
     search.value = '';
     try {
-      const { text, separator, encoding } = await readCsvFile(file);
+      const { text, separator, encoding } = await readCsvFile(file, { maxBytes: PREVIEW_MAX_BYTES });
       if (request !== revision) return;
-      fileData = csvTable(text, separator);
-      info.textContent = file.name + ' · ' + fileData.rows.length + ' 行 × ' + fileData.columns.length + ' 列 · ' + encoding;
+      reset('正在建立索引：' + file.name);
+      fileData = indexCsv(text, separator);
+      info.textContent = file.name + ' · ' + fileData.rowCount + ' 行 × ' + fileData.columns.length + ' 列 · ' + encoding
+        + (file.size > 64 * 1024 * 1024 ? ' · 大文件按需预览' : '');
       search.disabled = false;
       columnPage = 0;
       filter();

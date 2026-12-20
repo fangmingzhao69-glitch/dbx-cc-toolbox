@@ -103,29 +103,31 @@ export function createToolShell({ sidebar, main, title, actions, context, groups
   }
   sidebar.appendChild(searchEmpty);
 
-  // 左侧菜单栏宽度 = 最长的工具名 + 按钮内边距 + 侧栏留白/滚动条槽。
-  // 用探针实际量文本宽度（含字体、字距与当前缩放），筛选隐藏按钮时宽度保持不变。
+  // 左侧菜单栏宽度 = 最长的工具名 + 按钮内边距 + 侧栏留白/边框。
+  // 一次挂出全部探针，然后才读布局：只触发一次强制回流（此时 JSON 页签尚未渲染），
+  // 避免逐项读写交替造成的启动卡顿。宽度写入 CSS 变量后固定，搜索筛选时列宽不变。
   (function fitSidebarToLongestTitle() {
     const view = doc.defaultView;
-    const probe = doc.createElement('span');
-    probe.className = 'side-item';
-    probe.setAttribute('aria-hidden', 'true');
-    probe.style.cssText = 'position:absolute;left:-9999px;top:0;display:inline-block;width:max-content;visibility:hidden;pointer-events:none;';
-    sidebar.appendChild(probe);
-    let widest = 0;
-    for (const record of tools.values()) {
-      probe.textContent = record.tool.title;
-      widest = Math.max(widest, probe.getBoundingClientRect().width);
-    }
-    probe.remove();
-    if (!(widest > 0)) return;
-    const zoom = Number.parseFloat(view.getComputedStyle(doc.body).zoom) || 1;
     const style = view.getComputedStyle(sidebar);
-    const extra = (Number.parseFloat(style.paddingLeft) || 0) + (Number.parseFloat(style.paddingRight) || 0)
-      + (sidebar.offsetWidth - sidebar.clientWidth);
-    const width = Math.ceil(widest / zoom + extra);
+    const chrome = ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth']
+      .reduce((total, key) => total + (Number.parseFloat(style[key]) || 0), 0);
+    const probes = [];
+    for (const record of tools.values()) {
+      const probe = doc.createElement('span');
+      probe.className = 'side-item';
+      probe.setAttribute('aria-hidden', 'true');
+      probe.style.cssText = 'position:absolute;left:-9999px;top:0;display:inline-block;width:max-content;visibility:hidden;pointer-events:none;';
+      probe.textContent = record.tool.title;
+      probes.push(probe);
+      sidebar.appendChild(probe);
+    }
+    const zoom = Number.parseFloat(view.getComputedStyle(doc.body).zoom) || 1;
+    let widest = 0;
+    for (const probe of probes) widest = Math.max(widest, probe.getBoundingClientRect().width / zoom);
+    for (const probe of probes) probe.remove();
+    if (!(widest > 0)) return;
     const host = sidebar.closest('.workspace') || sidebar.parentElement;
-    host.style.setProperty('--sidebar-width', width + 'px');
+    host.style.setProperty('--sidebar-width', Math.ceil(widest + chrome) + 'px');
   })();
 
   function filterTools() {

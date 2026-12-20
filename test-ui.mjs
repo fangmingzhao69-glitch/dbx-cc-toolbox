@@ -239,6 +239,23 @@ check('JSON 比对生成差异', (await page.evaluate(() => document.querySelect
 await page.evaluate(() => { document.querySelector('[data-tool="csvviewer"]').click(); });
 await new Promise((r) => setTimeout(r, 250));
 check('CSV 文件预览可用', await page.evaluate(() => !document.querySelector('#tool-csvviewer').hidden && Boolean(document.querySelector('#csv-file'))));
+await page.evaluate(() => {
+  const transfer = new DataTransfer();
+  const file = new File(['id,name\n1,demo\n2,"two, parts"'], 'big-preview.csv', { type: 'text/csv' });
+  Object.defineProperty(file, 'size', { value: 65 * 1024 * 1024 });
+  transfer.items.add(file);
+  const input = document.querySelector('#csv-file');
+  input.files = transfer.files;
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+});
+await new Promise((r) => setTimeout(r, 400));
+const bigPreview = await page.evaluate(() => ({
+  info: document.querySelector('#csv-info').textContent,
+  rows: document.querySelectorAll('#csv-table tr.row').length,
+  range: document.querySelector('#csv-range')?.textContent || '',
+}));
+check('CSV 预览接受超过 64 MiB 的文件并按需索引', bigPreview.info.includes('2 行') && bigPreview.info.includes('大文件按需预览')
+  && bigPreview.rows === 2 && bigPreview.range.includes('/ 2 行'), JSON.stringify(bigPreview));
 await page.evaluate(() => { document.querySelector('[data-tool="drawboard"]').click(); });
 await new Promise((r) => setTimeout(r, 300));
 check('在线绘图工具可用', await page.evaluate(() => !document.querySelector('#tool-drawboard').hidden && Boolean(document.querySelector('#draw-canvas'))));

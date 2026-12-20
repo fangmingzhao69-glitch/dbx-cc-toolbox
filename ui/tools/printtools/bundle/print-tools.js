@@ -64756,7 +64756,7 @@ const Sc = 96 / 25.4, ad = 210, id = 297, nv = Math.ceil(ad * Sc), rv = Math.cei
   perspective: (e) => `lpt/v1/perspective/${e}`
 };
 let Bb;
-const jfe = 128 * 1024 * 1024, hA = 120, Wfe = 96e6, xD = 8192;
+const jfe = 256 * 1024 * 1024, hA = 120, Wfe = 96e6, xD = 8192;
 async function Kfe() {
   Bb ??= import("./assets/pdf.worker.min-CpxMu2eP.js").then((e) => {
     Object.assign(globalThis, { pdfjsWorker: e });
@@ -64827,7 +64827,7 @@ async function qfe(e) {
   }
 }
 async function pA(e) {
-  if (!e.size || e.size > jfe) throw new Error("文件为空或超过 128 MiB");
+  if (!e.size || e.size > jfe) throw new Error("文件为空或超过 256 MiB");
   const t = e.name.toLowerCase();
   if (t.endsWith(".pdf") || e.type === "application/pdf")
     return Ufe(e);

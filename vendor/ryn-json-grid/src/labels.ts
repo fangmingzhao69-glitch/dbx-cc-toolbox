@@ -9,7 +9,7 @@ const en = {
   cancel: 'Cancel', apply: 'Apply change', key: 'Key', index: 'Insert at index', value: 'Value', copied: 'Copied', exported: 'Exported',
   removeWarning: 'Delete this node and its contents? You can undo this change.',
   close: 'Close', previous: 'Previous match', next: 'Next match', noMatches: 'No matches', matches: 'matches', depth: 'Expand depth', loading: 'Opening workbench…',
-  root: 'Root', selection: 'Selected node', untitled: 'untitled.json', onlyJSON: 'Choose a JSON text file up to 10 MiB.',
+  root: 'Root', selection: 'Selected node', untitled: 'untitled.json', onlyJSON: 'Choose a JSON text file up to 64 MiB.',
   help: 'Double-click a value to edit. Right-click for node actions.', clearDraft: 'Clear saved draft', fontSize: 'Editor font size', exportNode: 'Export selected node',
   changes: 'Changes sync across source, grid and tree.', theme: 'Switch theme', language: 'Switch language', schema: 'Structure', lines: 'lines',
 };
@@ -24,7 +24,7 @@ const zh: typeof en = {
   cancel: '取消', apply: '应用修改', key: '键名', index: '插入位置', value: '值', copied: '已复制', exported: '已导出',
   removeWarning: '删除此节点及其内容？删除后可以撤销。',
   close: '关闭', previous: '上一个匹配', next: '下一个匹配', noMatches: '无匹配项', matches: '个匹配', depth: '展开深度', loading: '正在打开工作台…',
-  root: '根节点', selection: '当前节点', untitled: '未命名.json', onlyJSON: '请选择不超过 10 MiB 的 JSON 文本文件。',
+  root: '根节点', selection: '当前节点', untitled: '未命名.json', onlyJSON: '请选择不超过 64 MiB 的 JSON 文本文件。',
   help: '双击值编辑，右键打开节点菜单。', clearDraft: '清除已存草稿', fontSize: '编辑器字号', exportNode: '导出选中节点',
   changes: '源码、网格与树形共享修改。', theme: '切换主题', language: '切换语言', schema: '结构', lines: '行',
 };

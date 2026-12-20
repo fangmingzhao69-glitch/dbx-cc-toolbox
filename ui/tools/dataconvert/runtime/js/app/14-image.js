@@ -992,8 +992,8 @@ let imgState = { name: '', mime: '', bytes: 0, base64: '', text: '', textLen: 0,
 let imgZoom = 'fit';
 // base64 超过这个长度就不再常驻全量文本，全量留给导出时临时拼一次
 const IMG_LAZY_TEXT = 2 * 1024 * 1024;
-// 导入的 Base64 文本文件上限：14 M 字符的 ASCII 约 14 MB，留点余量后统一在入口拦下
-const IMG_TEXT_FILE_MAX = 16 * 1024 * 1024;
+// 导入的 Base64 文本文件上限：64 MB，统一在入口拦下
+const IMG_TEXT_FILE_MAX = 64 * 1024 * 1024;
 
 function imgSetTip(text, kind) {
     imgTip.textContent = text || '';

@@ -111,7 +111,7 @@ export function App({ integration, incoming, retry }: {
     if (!incoming || !bridge || imported.current === incoming) return;
     imported.current = incoming;
     if (byteSize(incoming.text) > MAX_FILE_BYTES) {
-      notify(locale === 'zh-CN' ? 'JSON 文本超过 10 MiB' : 'JSON text exceeds 10 MiB.');
+      notify(locale === 'zh-CN' ? 'JSON 文本超过 64 MiB' : 'JSON text exceeds 64 MiB.');
       return;
     }
     load(incoming, ++importEpoch.current);

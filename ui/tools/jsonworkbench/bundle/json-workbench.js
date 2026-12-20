@@ -25477,7 +25477,7 @@ function dx(e, t = 0, n = /* @__PURE__ */ new Set()) {
 	}
 }
 function fx(e) {
-	if (new TextEncoder().encode(e).byteLength > 10485760) throw Error("Input exceeds 10 MiB UTF-8 size limit");
+	if (new TextEncoder().encode(e).byteLength > 67108864) throw Error("Input exceeds 64 MiB UTF-8 size limit");
 	let t = [];
 	for (let n = 0; n < e.length; n++) {
 		let r = e[n];
@@ -25662,12 +25662,12 @@ var Dx = new TextEncoder(), Ox = (e) => Dx.encode(e).byteLength, kx = class {
 	async readHandle(e) {
 		let t = this.host.fileTransfer;
 		try {
-			if (e.size > 10485760) throw Error("File exceeds 10 MiB.");
+			if (e.size > 67108864) throw Error("File exceeds 64 MiB.");
 			let n = [], r = 0;
 			for (;;) {
 				let i = await t.read(e.handleId, r, 262144), a = Uint8Array.from(atob(i.dataBase64), (e) => e.charCodeAt(0));
 				if (a.length !== i.length || !i.eof && a.length === 0) throw Error("Invalid file transfer chunk.");
-				if (r += a.length, r > 10485760) throw Error("File exceeds 10 MiB.");
+				if (r += a.length, r > 67108864) throw Error("File exceeds 64 MiB.");
 				if (n.push(a), i.eof) break;
 			}
 			let i = new Uint8Array(r), a = 0;
@@ -26842,7 +26842,7 @@ var dS = {
 	root: "Root",
 	selection: "Selected node",
 	untitled: "untitled.json",
-	onlyJSON: "Choose a JSON text file up to 10 MiB.",
+	onlyJSON: "Choose a JSON text file up to 64 MiB.",
 	help: "Double-click a value to edit. Right-click for node actions.",
 	clearDraft: "Clear saved draft",
 	fontSize: "Editor font size",
@@ -26912,7 +26912,7 @@ var dS = {
 	root: "根节点",
 	selection: "当前节点",
 	untitled: "未命名.json",
-	onlyJSON: "请选择不超过 10 MiB 的 JSON 文本文件。",
+	onlyJSON: "请选择不超过 64 MiB 的 JSON 文本文件。",
 	help: "双击值编辑，右键打开节点菜单。",
 	clearDraft: "清除已存草稿",
 	fontSize: "编辑器字号",
@@ -27128,7 +27128,7 @@ function kS({ integration: e, incoming: t, retry: n } = {}) {
 			t = !1, clearTimeout(Me.current);
 		};
 	}, []), (0, _.useEffect)(() => {
-		t && a && Le.current !== t && (Le.current = t, Ox(t.text) > 10485760 ? Re(s === "zh-CN" ? "JSON 文本超过 10 MiB" : "JSON text exceeds 10 MiB.") : (Ve(t, ++j.current), we(!1)));
+		t && a && Le.current !== t && (Le.current = t, Ox(t.text) > 67108864 ? Re(s === "zh-CN" ? "JSON 文本超过 64 MiB" : "JSON text exceeds 64 MiB.") : (Ve(t, ++j.current), we(!1)));
 	}, [t, a]), (0, _.useEffect)(() => {
 		let t = e ? e.shadow.host : document.documentElement;
 		t.dataset.appearance = l, t.lang = s;
@@ -27310,7 +27310,7 @@ function kS({ integration: e, incoming: t, retry: n } = {}) {
 		}, e);
 	}, Ze = async (e, t = j.current) => {
 		if (!e || t !== j.current) return;
-		if (e.size > 10485760) throw Error(M.onlyJSON);
+		if (e.size > 67108864) throw Error(M.onlyJSON);
 		let n = await e.arrayBuffer();
 		t === j.current && Ve({
 			name: e.name,

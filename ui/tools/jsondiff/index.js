@@ -89,7 +89,7 @@ export default function mount({ toast }, panel) {
       if (!file) return;
       const request = ++revisions[side];
       try {
-        if (file.size > MAX_TEXT) throw new Error('文件超过 20 MiB，请先缩小范围');
+        if (file.size > MAX_TEXT) throw new Error('文件超过 64 MiB，请先缩小范围');
         const content = await file.text();
         if (request !== revisions[side]) return;
         editor.value = content;

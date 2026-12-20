@@ -1,6 +1,6 @@
 // Source text is authoritative. Offsets are UTF-16, matching textarea selections.
 export const pointerSegment = (key) => String(key).replace(/~/g, '~0').replace(/\//g, '~1');
-export const MAX_TEXT = 20 * 1024 * 1024;
+export const MAX_TEXT = 64 * 1024 * 1024;
 export function parseDocument(input) {
   const text = String(input ?? '');
   let i = text.charCodeAt(0) === 0xFEFF ? 1 : 0;
@@ -82,7 +82,7 @@ export function parseDocument(input) {
     return node;
   };
   try {
-    if (text.length > MAX_TEXT) fail('JSON 超过 20MiB，请拆分数据');
+    if (text.length > MAX_TEXT) fail('JSON 超过 64MiB，请拆分数据');
     ws(); if (i >= text.length) fail('内容为空');
     const root = value(''); ws();
     if (i !== text.length) fail('JSON 值之后存在多余内容');

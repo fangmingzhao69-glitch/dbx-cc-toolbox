@@ -68,10 +68,10 @@ test('indexCsv agrees with csvTable on generated CSV strings', () => {
   }
 });
 
-test('readCsvFile keeps 64 MiB default and accepts an explicit preview limit', async () => {
+test('readCsvFile keeps 128 MiB default and accepts an explicit preview limit', async () => {
   const bytes = new TextEncoder().encode('id,name\n1,demo\n2,test\n');
-  const file = { size: 65 * 1024 * 1024, name: 'big.csv', async arrayBuffer() { return bytes.buffer; } };
-  await assert.rejects(readCsvFile(file), /超过 64 MiB/);
+  const file = { size: 129 * 1024 * 1024, name: 'big.csv', async arrayBuffer() { return bytes.buffer; } };
+  await assert.rejects(readCsvFile(file), /超过 128 MiB/);
   const loaded = await readCsvFile(file, { maxBytes: 256 * 1024 * 1024 });
   assert.equal(loaded.encoding, 'UTF-8');
   assert.equal(loaded.text, 'id,name\n1,demo\n2,test\n');

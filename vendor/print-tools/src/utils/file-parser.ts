@@ -5,7 +5,7 @@ import { PDF_RASTER_DPI, PRINT_DPI } from '@/units'
 import type { ParsedPage } from '@/types'
 
 let workerModule: Promise<unknown> | undefined
-const MAX_FILE_BYTES = 128 * 1024 * 1024
+const MAX_FILE_BYTES = 256 * 1024 * 1024
 const MAX_PDF_PAGES = 120
 const MAX_PDF_PIXELS = 96_000_000
 const MAX_CANVAS_EDGE = 8192
@@ -99,7 +99,7 @@ async function parseImage(file: File): Promise<ParsedPage> {
 
 /** 统一入口：自动识别类型 */
 export async function parseFile(file: File): Promise<ParsedPage[]> {
-  if (!file.size || file.size > MAX_FILE_BYTES) throw new Error('文件为空或超过 128 MiB')
+  if (!file.size || file.size > MAX_FILE_BYTES) throw new Error('文件为空或超过 256 MiB')
   const name = file.name.toLowerCase()
   if (name.endsWith('.pdf') || file.type === 'application/pdf') {
     return parsePdf(file)

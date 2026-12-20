@@ -50,7 +50,7 @@ describe('lossless JSON contract', () => {
     expect(findMatches(parseJson('{"name":"Alice","nested":["alice"]}'), 'ALICE')).toEqual([['name'], ['nested',0]]);
   });
   it('guards UTF-8 input and nesting before parsing', () => {
-    expect(MAX_INPUT_BYTES).toBe(10 * 1024 * 1024);
+    expect(MAX_INPUT_BYTES).toBe(64 * 1024 * 1024);
     expect(MAX_DEPTH).toBe(256);
     expect(() => parseJson('"' + 'é'.repeat(MAX_INPUT_BYTES / 2) + '"')).toThrow(/size|MiB|bytes/i);
     expect(() => parseJson('['.repeat(257) + '0' + ']'.repeat(257))).toThrow(/depth/i);

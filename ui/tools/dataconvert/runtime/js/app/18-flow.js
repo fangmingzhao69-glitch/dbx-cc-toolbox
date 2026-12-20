@@ -1422,8 +1422,8 @@ function importKindForPage(page) {
     return 'text';
 }
 
-// 文本单文件上限：16 MB（原来是 2 MB，直接把常见几 MB 的接口导出挡在外面）
-const TEXT_IMPORT_MAX = 16 * 1024 * 1024;
+// 文本单文件上限：64 MB（原来是 2 MB，直接把常见几 MB 的接口导出挡在外面）
+const TEXT_IMPORT_MAX = 64 * 1024 * 1024;
 // 超过这么多字符就不在导入瞬间自动转换：格式转换要「解析 → 重新序列化」一遍，
 // 大文件在拖入的瞬间跑完整转换会把宿主卡住，宁可让用户自己点「执行转换」
 const TEXT_AUTO_MAX = 2 * 1024 * 1024;

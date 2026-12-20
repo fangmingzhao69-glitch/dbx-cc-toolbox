@@ -44,7 +44,7 @@ function initImport(panel, notify, settings, toolHost) {
       let text, sourceFormat;
       if (/\.(xlsx|xls)$/i.test(file.name)) {
         if (typeof XLSX === 'undefined') throw new Error('Excel 解析库未加载');
-        if (file.size > 64 * 1024 * 1024) throw new Error('文件超过 64 MiB，请拆分后再导入');
+        if (file.size > 128 * 1024 * 1024) throw new Error('文件超过 128 MiB，请拆分后再导入');
         const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' });
         const sheetName = workbook.SheetNames[0];
         const rows = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1, raw: false, defval: '', blankrows: false });

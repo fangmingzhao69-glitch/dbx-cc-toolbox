@@ -53,7 +53,7 @@ export function csvTable(text, separator = ',') {
 }
 
 export async function readCsvFile(file, options = {}) {
-  const maxBytes = options.maxBytes ?? 64 * 1024 * 1024;
+  const maxBytes = options.maxBytes ?? 128 * 1024 * 1024;
   if (file.size > maxBytes) throw new Error('文件超过 ' + Math.round(maxBytes / 1024 / 1024) + ' MiB，请拆分后再导入');
   const bytes = new Uint8Array(await file.arrayBuffer());
   const separator = /\.tsv$/i.test(file.name) ? '\t' : ',';

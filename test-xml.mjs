@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { parseXmlDocument, formatXml, compressXml, countNodes } from './ui/tools/xml/xml-parser.js';
+import { parseXmlDocument, formatXml, compressXml, countNodes, MAX_XML_CHARS } from './ui/tools/xml/xml-parser.js';
 import { decodeXmlFile } from './ui/tools/xml/xml-file.js';
 
 let pass = 0, fail = 0;
@@ -87,7 +87,7 @@ test('拒绝重复属性、非法名称、未声明实体、不合法字符和 D
 
 test('限制嵌套、大小和节点数量', () => {
   assert.match(parseXmlDocument('<r>'.repeat(129) + '</r>'.repeat(129)).error.message, /128 层/);
-  assert.match(parseXmlDocument('<r>' + 'x'.repeat(2 * 1024 * 1024) + '</r>').error.message, /2 Mi/);
+  assert.match(parseXmlDocument('<r>' + 'x'.repeat(MAX_XML_CHARS) + '</r>').error.message, /8 Mi/);
   assert.match(parseXmlDocument('<r>' + '<n/>'.repeat(20_000) + '</r>').error.message, /20000/);
 });
 

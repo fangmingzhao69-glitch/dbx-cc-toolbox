@@ -53,7 +53,7 @@ describe('DBX bridge', () => {
   });
   it('rejects oversize and stalled transfers with handle cleanup', async () => {
     const { bridge, ft } = host();
-    await expect(bridge.readHandle({ handleId: 'huge', name: 'a', size: 11 * 1024 * 1024 })).rejects.toThrow('10 MiB');
+    await expect(bridge.readHandle({ handleId: 'huge', name: 'a', size: 65 * 1024 * 1024 })).rejects.toThrow('64 MiB');
     expect(ft.cancel).toHaveBeenCalledWith('huge');
     ft.read.mockResolvedValue({ dataBase64: '', length: 0, eof: false });
     await expect(bridge.readHandle({ handleId: 'stalled', name: 'a', size: 7 })).rejects.toThrow('chunk');

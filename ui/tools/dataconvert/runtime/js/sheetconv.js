@@ -12,10 +12,10 @@
 })(typeof self !== 'undefined' ? self : this, function () {
     'use strict';
 
-    // 这些上限是「体验」和「内存」之间的折中：20 MB 的 CSV 大约 10 万行 × 20 列，
+    // 这些上限是「体验」和「内存」之间的折中：文件字节上限 64 MB，行数上限 10 万，
     // 再大就别在浏览器里硬扛了，拆文件比加内存靠谱。
     var LIMITS = {
-        maxFileBytes: 20 * 1024 * 1024,
+        maxFileBytes: 64 * 1024 * 1024,
         maxRows: 100000,
         maxCols: 200,
         previewChars: 120000,

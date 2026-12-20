@@ -3,7 +3,7 @@ import { LosslessNumber, isLosslessNumber, parse, stringify } from 'lossless-jso
 export type JsonObject = { [key: string]: JsonValue };
 export type JsonValue = JsonObject | JsonValue[] | string | number | LosslessNumber | boolean | null;
 export type JsonPath = (string | number)[];
-export const MAX_INPUT_BYTES = 10 * 1024 * 1024;
+export const MAX_INPUT_BYTES = 64 * 1024 * 1024;
 export const MAX_DEPTH = 256;
 const own = (value: object, key: PropertyKey) => Object.prototype.hasOwnProperty.call(value, key);
 
@@ -23,7 +23,7 @@ function validate(value: JsonValue, depth = 0, ancestors = new Set<object>()): v
   ancestors.delete(value);
 }
 export function parseJson(text: string): JsonValue {
-  if (new TextEncoder().encode(text).byteLength > MAX_INPUT_BYTES) throw new Error('Input exceeds 10 MiB UTF-8 size limit');
+  if (new TextEncoder().encode(text).byteLength > MAX_INPUT_BYTES) throw new Error('Input exceeds 64 MiB UTF-8 size limit');
   const stack: (Set<string> | null)[] = [];
   for (let index = 0; index < text.length; index++) {
     const char = text[index];

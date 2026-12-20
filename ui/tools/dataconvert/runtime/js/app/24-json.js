@@ -1538,9 +1538,9 @@ if (jsonSamples) {
    这一页不再自己挂 drop：两套监听会各读一遍文件，还会绕过体积上限。 */
 
 /* -------------------------------- 导入文件 --------------------------------
-   只收文本：.json / .jsonl / .ndjson / .txt。上限跟拖拽那条路一致（16 MB）；
+   只收文本：.json / .jsonl / .ndjson / .txt。上限跟拖拽那条路一致（64 MB）；
    读进来之后同样走 jsonLoadText——超过 1 MB 就是「摘要 + 预览」，不塞编辑器，所以不会卡。 */
-const JSON_IMPORT_MAX = 16 * 1024 * 1024;
+const JSON_IMPORT_MAX = 64 * 1024 * 1024;
 
 function jsonReadFileText(file) {
     if (file && typeof file.text === 'function') return file.text();

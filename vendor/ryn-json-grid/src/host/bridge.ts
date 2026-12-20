@@ -23,7 +23,7 @@ export interface HostPlugin {
   onContext?(listener: (context: Record<string, unknown>) => void): () => void;
 }
 declare global { interface Window { dbxPlugin?: HostPlugin } }
-export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+export const MAX_FILE_BYTES = 64 * 1024 * 1024;
 const encoder = new TextEncoder();
 export const byteSize = (text: string) => encoder.encode(text).byteLength;
 export type HostIntegration = {
@@ -56,7 +56,7 @@ export class Bridge {
   async readHandle(file: FileHandle) {
     const ft = this.host!.fileTransfer!;
     try {
-      if (file.size > MAX_FILE_BYTES) throw new Error('File exceeds 10 MiB.');
+      if (file.size > MAX_FILE_BYTES) throw new Error('File exceeds 64 MiB.');
       const parts: Uint8Array[] = [];
       let offset = 0;
       for (;;) {
@@ -64,7 +64,7 @@ export class Bridge {
         const data = Uint8Array.from(atob(chunk.dataBase64), c => c.charCodeAt(0));
         if (data.length !== chunk.length || (!chunk.eof && data.length === 0)) throw new Error('Invalid file transfer chunk.');
         offset += data.length;
-        if (offset > MAX_FILE_BYTES) throw new Error('File exceeds 10 MiB.');
+        if (offset > MAX_FILE_BYTES) throw new Error('File exceeds 64 MiB.');
         parts.push(data);
         if (chunk.eof) break;
       }

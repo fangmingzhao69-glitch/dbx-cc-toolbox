@@ -95,7 +95,7 @@ ui/tools/spliteditor/
 ### 4.4 文件与文档操作
 
 - 每栏「打开…」触发隐藏 `input[type=file]`；读入 `file.text()`，换行统一为 `\n`，
-  `saved = text`（视为未修改），文件名取 `file.name`；超过 5 MiB 拒绝并提示。
+  `saved = text`（视为未修改），文件名取 `file.name`；超过 64 MiB 拒绝并提示。
 - 每栏「保存」：用 `safeFileName` 清洗非法字符（空名回退默认名，无扩展名补 `.txt`），
   调 `ctx.saveFile(name, "text/plain;charset=utf-8", text)`；返回 `true` 才把提交前的文本
   记为 `saved`，点取消保持未保存；写入失败在状态提示里显示原因。`Ctrl/⌘+S` 保存当前焦点栏。
@@ -127,7 +127,7 @@ state = {
   比例 clamp 到 20–80，`mirror` 仅在两侧文本相等时为 true。
 - 输入/选项变化 400ms 防抖写入；`hide()`、`dispose()` 立即写。`dispose()` 返回
   `preferences.flush()`，由壳层的 `close()` 等待，页面关闭不丢最后一段输入。
-- 一次会话 JSON 超过 4,000,000 字符时跳过自动保存并在提示栏说明，请用「保存」导出；
+- 一次会话 JSON 超过 8,000,000 字符时跳过自动保存并在提示栏说明，请用「保存」导出；
   写入抛错（配额等）时提示「自动保存失败」，不阻塞继续编辑。
 - 不修改全局 `cc-toolbox-*` 偏好键（theme/wrap/split/tool/zoom/batch）；全部状态留在自己的键里。
 

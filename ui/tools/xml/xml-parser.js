@@ -4,7 +4,7 @@ const namePattern = /[:A-Z_a-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u02FF\u0370-\u03
 const invalidChar = /[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u;
 const whitespace = /^[ \r\n\t]*$/;
 const declaration = /^<\?xml[ \r\n\t]+version[ \r\n\t]*=[ \r\n\t]*(["'])1\.0\1(?:[ \r\n\t]+encoding[ \r\n\t]*=[ \r\n\t]*(["'])[A-Za-z][A-Za-z0-9._-]*\2)?(?:[ \r\n\t]+standalone[ \r\n\t]*=[ \r\n\t]*(["'])(?:yes|no)\3)?[ \r\n\t]*\?>/;
-export const MAX_XML_CHARS = 2 * 1024 * 1024;
+export const MAX_XML_CHARS = 8 * 1024 * 1024;
 
 export function parseXmlDocument(input) {
   const source = String(input ?? '');
@@ -138,7 +138,7 @@ export function parseXmlDocument(input) {
   }
 
   try {
-    if (source.length > MAX_XML_CHARS) fail('XML 输入超过 2 Mi 字符', 0);
+    if (source.length > MAX_XML_CHARS) fail('XML 输入超过 8 Mi 字符', 0);
     const invalid = source.search(invalidChar);
     if (invalid >= 0) fail('包含 XML 1.0 不允许的字符', invalid);
     const prolog = [];

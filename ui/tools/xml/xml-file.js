@@ -33,6 +33,6 @@ export function decodeXmlFile(buffer) {
   let text;
   try { text = new TextDecoder(encoding, { fatal: true }).decode(bytes); }
   catch { throw new Error('无法按 ' + encoding.toUpperCase() + ' 读取 XML 文件'); }
-  if (text.length > MAX_XML_CHARS) throw new Error('XML 输入超过 2 Mi 字符');
+  if (text.length > MAX_XML_CHARS) throw new Error('XML 输入超过 8 Mi 字符');
   return text;
 }

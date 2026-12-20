@@ -9,8 +9,8 @@ const SIDES = ["left", "right"];
 const OTHER = { left: "right", right: "left" };
 const LABEL = { left: "左侧", right: "右侧" };
 const DEFAULT_NAMES = { left: "未命名-左.txt", right: "未命名-右.txt" };
-const MAX_FILE_BYTES = 5 * 1024 * 1024;
-const MAX_SESSION_CHARS = 4_000_000;
+const MAX_FILE_BYTES = 64 * 1024 * 1024;
+const MAX_SESSION_CHARS = 8_000_000;
 const SAVE_DELAY = 400;
 const DEFAULT_HINT = "就绪：左右并排编辑两份文本，拖动中间分隔条调整宽度";
 
@@ -354,7 +354,7 @@ export default function mountSplitEditor(ctx, panel) {
   async function loadFile(side, file) {
     if (!file) return;
     if (file.size > MAX_FILE_BYTES) {
-      setHint("文件超过 5 MiB，未打开：" + file.name, "error");
+      setHint("文件超过 64 MiB，未打开：" + file.name, "error");
       return;
     }
     let text;
@@ -419,7 +419,7 @@ export default function mountSplitEditor(ctx, panel) {
     try { serialized = JSON.stringify(payload); } catch { return; }
     if (serialized.length > MAX_SESSION_CHARS) {
       setSaveState("内容较大，未自动保存");
-      setHint("内容超过 4 MB，不自动保存会话；请使用「保存」导出文本", "error");
+      setHint("内容超过 8 MB，不自动保存会话；请使用「保存」导出文本", "error");
       return;
     }
     try {

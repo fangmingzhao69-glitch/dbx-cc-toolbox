@@ -6,7 +6,7 @@
     "name": "CC 工具箱自托管仓库",
     "homepage": "https://fangmingzhao69-glitch.github.io/dbx-cc-toolbox/catalog/index.json"
   },
-  "generatedAt": "2026-12-19T02:06:41.319Z",
+  "generatedAt": "2026-12-20T08:42:05.844Z",
   "plugins": [
     {
       "id": "com.cctoolbox.jsongrid",
@@ -14,7 +14,7 @@
       "description": "在 DBX 工作台里直接解析 JSON：树形/表格视图、嵌套展开、格式化、高级筛选、导出。",
       "publisher": "cctoolbox",
       "license": "Apache-2.0",
-      "icon": "https://fangmingzhao69-glitch.github.io/dbx-cc-toolbox/plugins/com.cctoolbox.jsongrid/0.2.17/plugin.svg",
+      "icon": "https://fangmingzhao69-glitch.github.io/dbx-cc-toolbox/plugins/com.cctoolbox.jsongrid/0.2.18/plugin.svg",
       "tags": [
         "json",
         "grid",
@@ -28,20 +28,20 @@
         "host.filesystem",
         "host.clipboard:read"
       ],
-      "source": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/tree/v0.2.17",
-      "latestVersion": "0.2.17",
+      "source": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/tree/v0.2.18",
+      "latestVersion": "0.2.18",
       "versions": [
         {
-          "version": "0.2.17",
-          "releasedAt": "2026-12-19T02:06:41.319Z",
-          "releaseNotes": "# CC 工具箱 0.2.17\n\n- 左侧工具菜单栏不再是固定 190px，而是按最长的菜单名（含按钮内边距与分隔留白）自动计算宽度。\n- 工具名完整显示，不再出现省略号；工具区获得更宽的可用空间，菜单项与搜索框在筛选时宽度保持稳定。",
+          "version": "0.2.18",
+          "releasedAt": "2026-12-20T08:42:05.844Z",
+          "releaseNotes": "# CC 工具箱 0.2.18\n\n- CSV 文件预览的文件大小上限从 64 MiB 提高到 256 MiB，并改为索引式按需解析：只保留每条记录的起止位置，预览时按需解析可见行，大文件搜索也先做原始行文本过滤，显著降低内存占用。\n- 打开插件时先完成左侧菜单的首帧绘制，再解析和渲染恢复的 JSON 页签，大文档恢复不再拖慢菜单显示；侧栏宽度测量合并为一次布局读取。\n- 同时检查了其他工具的文件大小限制，现状记录在 docs/file-size-limits.md（本次未改动其他工具的既有上限）。",
           "artifacts": [
             {
               "target": "windows-x64",
-              "url": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/releases/download/repo-v0.2.17/com.cctoolbox.jsongrid-0.2.17-windows-x64.signed.dbxp",
-              "sha256": "3958f698905ebe8b1a269b29e97313d05acfd3614c4486930b412422a1c38ef7",
+              "url": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/releases/download/repo-v0.2.18/com.cctoolbox.jsongrid-0.2.18-windows-x64.signed.dbxp",
+              "sha256": "bfb6e49f7d3d78c481541b3d9096bc071df1bad955fd7ef46482a86ea7d99316",
               "signingKeyId": "cctoolbox-local-2026",
-              "size": 66670333
+              "size": 66671533
             }
           ]
         }

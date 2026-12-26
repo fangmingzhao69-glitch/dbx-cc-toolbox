@@ -1,5 +1,11 @@
 # CC 工具箱项目文档
 
+## C-R 重构
+
+- [Rust 后端与统一工作台](route-cr-architecture.md)
+- [实施方案与验收清单](route-cr-implementation.md)
+- [首批样机与验收记录](route-cr-progress.md)
+
 ## 当前开发与维护
 
 - [插件使用、开发与安装](../README.md)

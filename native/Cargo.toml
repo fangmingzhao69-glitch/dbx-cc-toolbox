@@ -1,0 +1,16 @@
+[package]
+name = "cc-toolbox"
+version = "0.3.0-alpha.1"
+edition = "2024"
+publish = false
+
+[dependencies]
+dbx-plugin-sdk = { path = "vendor/dbx-plugin-sdk" }
+serde_json = "1"
+csv = "1"
+base64 = "0.22"
+tempfile = "3"
+
+[profile.release]
+strip = true
+lto = "thin"

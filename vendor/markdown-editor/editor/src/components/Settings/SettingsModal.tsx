@@ -49,7 +49,7 @@ export const SettingsModal: React.FC<Props> = ({ onClose }) => {
       if (!settings) return;
       setLocal({
         appearanceMode: settings.appearanceMode || 'light',
-        startupBehavior: settings.startupBehavior === 'restore' ? 'restore' : 'blank',
+        startupBehavior: settings.startupBehavior === 'blank' ? 'blank' : 'restore',
         autoSave: !!settings.autoSave,
         themeId: settings.themeId || 'indigo',
         editorPrefs: normalizeEditorPrefs(settings.editorPrefs),

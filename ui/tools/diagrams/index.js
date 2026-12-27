@@ -79,7 +79,10 @@ export default function mountDiagrams(ctx, panel) {
         try {
           if (!Object.hasOwn(methods, data.method)) throw new Error('流程图宿主操作不可用');
           const result = await methods[data.method](...data.args);
-          if (!session.abort.signal.aborted) session.port.postMessage({ id: data.id, result });
+          if (!session.abort.signal.aborted) {
+            const transfer = data.method === 'asset' && result?.bytes instanceof ArrayBuffer ? [result.bytes] : [];
+            session.port.postMessage({ id: data.id, result }, transfer);
+          }
         } catch (error) {
           if (!session.abort.signal.aborted) session.port.postMessage({ id: data.id, error: String(error.message || error) });
         }
@@ -107,7 +110,10 @@ export default function mountDiagrams(ctx, panel) {
       session.themeWatch = new MutationObserver(() => session.port?.postMessage({ type: 'theme', theme: makeTheme() }));
       session.themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
       const boot = JSON.stringify({ theme: makeTheme(), locale }).replaceAll('<', '\\u003c');
-      frame.srcdoc = page.replace('<head>', '<head><base href="' + new URL('drawio/', runtime).href +
+      // Draw.io writes url("null") on iconless toolbar links. Keep these text
+      // buttons from requesting a nonexistent file from the DBX asset host.
+      const emptyIcon = `<style>a.geButton[style*='url("null")']{background-image:none!important}</style>`;
+      frame.srcdoc = page.replace('<head>', '<head>' + emptyIcon + '<base href="' + new URL('drawio/', runtime).href +
         '"><script>window.__ccDiagramBoot=' + boot + ';</script><script src="../toolbox-host.js"></script>');
       panel.replaceChildren(frame);
     } catch (error) {

@@ -1,6 +1,6 @@
 [package]
 name = "cc-toolbox"
-version = "0.3.0-alpha.4"
+version = "0.3.0-alpha.5"
 edition = "2024"
 publish = false
 
@@ -19,3 +19,6 @@ rquickjs = { version = "0.11", default-features = false, features = ["std"] }
 [profile.release]
 strip = true
 lto = "thin"
+
+[target."cfg(windows)".dependencies]
+rfd = { version = "0.15.4", default-features = false }

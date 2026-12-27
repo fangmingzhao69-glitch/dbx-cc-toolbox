@@ -14,6 +14,7 @@
 //      `mxscript` loads then resolve through the shim into blob:/data: URLs
 //      served from `ui.readAsset` (bridge) or dev HTTP.
 
+import { prepareDrawScript } from './prepare-draw-script.js';
 import splitBundles from "./drawio-bundles.json";
 
 export interface VfsAsset {
@@ -88,14 +89,19 @@ export function createAssetReader(): AssetReader {
         if (attempt > 0) {
           await new Promise((resolve) => window.setTimeout(resolve, 400 * attempt));
         }
-        const timer = new Promise<never>((_, reject) =>
-          window.setTimeout(() => reject(new Error("bridge timeout")), 20000),
-        );
+        let timerId: number | undefined;
+        const timer = new Promise<never>((_, reject) => {
+          timerId = window.setTimeout(() => reject(new Error("bridge timeout")), 20000);
+        });
         try {
           const asset = (await Promise.race([readAsset(path), timer])) as {
             contentType?: string;
+            bytes?: ArrayBuffer;
             dataBase64?: string;
           };
+          if (asset?.bytes instanceof ArrayBuffer) {
+            return { contentType: asset.contentType || contentTypeFor(path), bytes: new Uint8Array(asset.bytes) };
+          }
           if (!asset || typeof asset.dataBase64 !== "string") throw new Error("unreadable payload");
           const binary = atob(asset.dataBase64);
           const bytes = new Uint8Array(binary.length);
@@ -103,6 +109,8 @@ export function createAssetReader(): AssetReader {
           return { contentType: asset.contentType || contentTypeFor(path), bytes };
         } catch (error) {
           lastError = error;
+        } finally {
+          window.clearTimeout(timerId);
         }
       }
       throw new Error(`readAsset ${path}: ${lastError instanceof Error ? lastError.message : String(lastError)}`);
@@ -158,7 +166,7 @@ function assembleParts(raw: AssetReader): AssetReader {
 
 interface CacheEntry {
   t: string;
-  b: string;
+  bytes: Uint8Array;
   url?: string;
   urlMime?: string;
 }
@@ -194,10 +202,7 @@ export function installVfsShim(read: AssetReader, onInfo?: (message: string) => 
   }
 
   function decode(entry: CacheEntry): Uint8Array {
-    const binary = atob(entry.b);
-    const out = new Uint8Array(binary.length);
-    for (let index = 0; index < binary.length; index += 1) out[index] = binary.charCodeAt(index);
-    return out;
+    return entry.bytes;
   }
 
   function request(path: string): Promise<CacheEntry> {
@@ -207,7 +212,7 @@ export function installVfsShim(read: AssetReader, onInfo?: (message: string) => 
     if (inflight) return inflight;
     const promise = read(path)
       .then((asset) => {
-        const entry: CacheEntry = { t: asset.contentType, b: toBase64(asset.bytes) };
+        const entry: CacheEntry = { t: asset.contentType, bytes: asset.bytes };
         cache.set(path, entry);
         return entry;
       })
@@ -216,10 +221,23 @@ export function installVfsShim(read: AssetReader, onInfo?: (message: string) => 
     return promise;
   }
 
-  const toDataUrl = (entry: CacheEntry) => `data:${entry.t};base64,${entry.b}`;
+  const toDataUrl = (entry: CacheEntry) => `data:${entry.t};base64,${toBase64(entry.bytes)}`;
+  const urls = new Set<string>();
+  function localUrl(blob: Blob) {
+    const url = URL.createObjectURL(blob);
+    urls.add(url);
+    return url;
+  }
+  window.addEventListener("pagehide", (event) => {
+    if (event.persisted) return;
+    for (const url of urls) URL.revokeObjectURL(url);
+    urls.clear();
+    cache.clear();
+    pending.clear();
+  }, { once: true });
   function toBlobUrl(entry: CacheEntry, mime: string): string {
     if (!entry.url || entry.urlMime !== mime) {
-      entry.url = URL.createObjectURL(new Blob([decode(entry).buffer as ArrayBuffer], { type: mime }));
+      entry.url = localUrl(new Blob([decode(entry).buffer as ArrayBuffer], { type: mime }));
       entry.urlMime = mime;
     }
     return entry.url;
@@ -229,59 +247,17 @@ export function installVfsShim(read: AssetReader, onInfo?: (message: string) => 
     if (tag === "SCRIPT") {
       let text: string | null = null;
       if (path === "js/app.min.js") {
-        // Same-document embed: drawio's protocol peer is `window.opener ||
-        // window.parent` (the host page) and its message handler drops every
-        // event whose source is not that peer. Rewire the whole protocol onto
-        // this same window: send targets become `window` (self-delivery), and
-        // the receive guard `K.source == (this.embedMessageSource || window)`
-        // then matches because a self-posted MessageEvent has source ===
-        // window. Two expressions need dedicated surgery first:
-        //   a) the embed-mode enable check (`peer != window`) must not
-        //      collapse to `window != window` — neutralize it;
-        //   b) with every self-posted message now reaching drawio's own
-        //      handler, its outgoing replies ({event:...}/{error:...}) would
-        //      be answered with {error:"unknownMessage"} in an infinite
-        //      postMessage echo loop that pins the main thread. Restrict the
-        //      guard to JSON actions from this window: DrawioEmbed always
-        //      serializes `action` first.
-        //   c) stash the App instance so the shell can drive runtime state
-        //      (theme via setDarkMode; full toolbar via setCompactMode(false)
-        //      — embed mode auto-collapses the toolbar at screen.height<=740).
-        let source = new TextDecoder().decode(decode(entry));
-        const enableCheck =
-          /\(this\.embedMessageSource\s*\|\|\s*window\.opener\s*\|\|\s*window\.parent\)\s*!=\s*window\s*&&/g;
-        const guardRx =
-          /function\((\w+)\)\{if\(\1\.source==\(this\.embedMessageSource\|\|window\.opener\|\|window\.parent\)\)\{/;
-        const appCtor = "k():new App(";
-        if (!enableCheck.test(source) || !guardRx.test(source) || !source.includes(appCtor)) {
-          // eslint-disable-next-line no-console
-          console.warn("[dbx-vfs] app.min.js embed patterns not found — bundle changed?");
-        }
-        source = source
-          // Blob scripts have no usable directory. MathJax must resolve all
-          // components through our local VFS, including its font bundle.
-          .replace('paths:{fonts:DRAW_MATH_URL+"/fonts"}', 'paths:{mathjax:DRAW_MATH_URL,fonts:DRAW_MATH_URL+"/fonts"}')
-          // Keep the canvas visible even if a math component fails to load.
-          // Upstream hides it until onMathJaxDone, which may never arrive.
-          .replace('this.graph.container.style.visibility=\n"hidden"),Editor.MathJaxRender', 'this.graph.container.style.visibility=\n""),Editor.MathJaxRender')
-          .replace(enableCheck, "(!0)&&/* dbx: same-window embed */")
-          .replace(
-            guardRx,
-            'function($1){if($1.source==window&&"string"==typeof $1.data&&0===$1.data.indexOf(\'{"action":\')){',
-          )
-          .replace(appCtor, "k():window.__dbxUi=new App(")
-          .replace(/window\.opener\s*\|\|\s*window\.parent/g, "window");
-        text = source;
+        text = prepareDrawScript(new TextDecoder().decode(decode(entry)));
       }
       if (text !== null) {
-        return URL.createObjectURL(new Blob([text], { type: "text/javascript" }));
+        return localUrl(new Blob([text], { type: "text/javascript" }));
       }
       return toBlobUrl(entry, "text/javascript");
     }
     if (tag === "LINK") {
       if (!entry.url || entry.urlMime !== "text/css") {
         const css = await rewriteCss(new TextDecoder().decode(decode(entry)), path);
-        entry.url = URL.createObjectURL(new Blob([css], { type: "text/css" }));
+        entry.url = localUrl(new Blob([css], { type: "text/css" }));
         entry.urlMime = "text/css";
       }
       return entry.url;
@@ -295,6 +271,12 @@ export function installVfsShim(read: AssetReader, onInfo?: (message: string) => 
     if (!path) {
       if (url && !/^(data:|blob:)/i.test(url)) recordMiss(url);
       return Promise.resolve(null);
+    }
+    // Prebuilt C-R packages provide the large scripts through DBX's own
+    // static asset origin. Reuse the same URL and bytecode cache across tabs.
+    if (tag === "SCRIPT" && document.documentElement.hasAttribute("data-cc-static-bundles") &&
+        Object.prototype.hasOwnProperty.call(splitBundles, path)) {
+      return Promise.resolve(new URL(path, document.baseURI).href);
     }
     return request(path)
       .then((entry) => transformFor(tag, path, entry))
@@ -517,7 +499,7 @@ export function installVfsShim(read: AssetReader, onInfo?: (message: string) => 
           this.contentType = entry.t;
           const text = new TextDecoder().decode(bytes);
           this.responseText = text;
-          if (this.responseType === "arraybuffer") this.response = bytes.buffer;
+          if (this.responseType === "arraybuffer") this.response = bytes.slice().buffer;
           else if (this.responseType === "blob") this.response = new Blob([bytes.buffer as ArrayBuffer], { type: entry.t });
           else if (this.responseType === "json") {
             try {

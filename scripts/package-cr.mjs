@@ -1,6 +1,7 @@
 import AdmZip from 'adm-zip'
 import {readFileSync as read, mkdirSync,readdirSync,existsSync} from 'node:fs'
 import {createHash} from 'node:crypto'
+import {prepareDrawScript} from '../vendor/dbx-draw/src/prepare-draw-script.js'
 const base=JSON.parse(read('manifest.json'))
 // v0.6.22 advertises host API 1.3.0. v0.6.23 is the first compatible version.
 const compat=process.argv.includes('--compat')
@@ -14,7 +15,7 @@ const label='CC 工具箱 · C-R 预览'
 const workbench=id+'.workbench'
 const manifest={
   manifest_version:1,id,version,name:label,icon:base.icon,publisher:base.publisher,
-  description:'独立预览工作台，支持 JSON、CSV、DBF、XML、格式转换和数据校验。',
+  description:'独立预览工作台，支持 JSON、CSV、DBF、XML、格式转换、Markdown 和离线绘图。',
   permissions:base.permissions,engines:base.engines,
   entrypoints:{...base.entrypoints,backend:{...base.entrypoints.backend,executable:'bin/win-x64/cc-toolbox.exe'}},
   contributions:[
@@ -39,11 +40,27 @@ for(const license of ['rquickjs','quickjs','lodash','cargo'])put('licenses/'+lic
 function collect(path){
   for(const f of readdirSync(path,{withFileTypes:true})){
     const item=path+'/'+f.name
+    if(item.startsWith('ui/tools/diagrams/runtime/drawio/')&&/\.js\.part-\d{4}$/.test(item))continue
+    if(item==='ui/tools/diagrams/runtime/toolbox-host.js'){
+      put(item,Buffer.concat([Buffer.from("document.documentElement.setAttribute('data-cc-static-bundles','');\n"),read(item)]))
+      continue
+    }
     if(f.isDirectory())collect(item)
     else if(f.isFile()&&!/\.map$/i.test(item)&&(!/\.md$/i.test(item)||/license|notice/i.test(item)))put(item,read(item))
   }
 }
-const tools=['jsonworkbench','xml','dbfstudio','jsondiff','csvcompare','escape','dataconvert','home','import','quicksheet','validation','settings']
+const chunks=JSON.parse(read('vendor/dbx-draw/src/drawio-bundles.json'))
+for(const [name,count] of Object.entries(chunks)){
+  const path='ui/tools/diagrams/runtime/drawio/'+name
+  const bytes=Buffer.concat(Array.from({length:count},(_,i)=>read(path+'.part-'+String(i).padStart(4,'0'))))
+  if(!bytes.length||bytes.length>32*1024*1024)throw Error('Invalid DBX script size: '+name)
+  if(name==='js/app.min.js'){
+    const source=prepareDrawScript(bytes.toString('utf8'))
+    if(!source.includes('window.__dbxUi=new App('))throw Error('Unexpected diagram release')
+    put(path,Buffer.from(source))
+  }else put(path,bytes)
+}
+const tools=['jsonworkbench','xml','dbfstudio','jsondiff','csvcompare','escape','dataconvert','home','import','quicksheet','validation','settings','markdown','drawboard','diagrams']
 let css=read('ui/styles.css','utf8')
 for(const tool of tools){
   const path='ui/tools/'+tool
@@ -54,7 +71,7 @@ collect('ui/shared')
 for(const file of ['js/json-document.js','js/json-grid.js','js/json-view.js','js/host-adapter.js','assets/xlsx.full.min.js']){
   put('ui/'+file,read('ui/'+file))
 }
-put('ui/tools/styles.js',Buffer.from('export default '+JSON.stringify(css.replaceAll(':root',':host'))))
+put('ui/tools/styles.js',Buffer.from('export default '+JSON.stringify(css.replaceAll(":root[data-theme='dark']",":host([data-theme='dark'])").replaceAll(':root',':host'))))
 put(manifest.entrypoints.backend.executable,read((framed?'dist/cr-framed':'native/target')+'/release/cc-toolbox.exe'))
 const html=read('workbench/dist/index.html','utf8')
 for(const [,asset] of html.matchAll(/(?:src|href)="\.\/(assets\/[\w.-]+)"/g))put('ui/'+asset,read('workbench/dist/'+asset))

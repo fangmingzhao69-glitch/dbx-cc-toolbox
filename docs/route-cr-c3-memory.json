@@ -1,0 +1,784 @@
+{
+  "version": "0.3.0-alpha.5",
+  "idleSeconds": 30,
+  "hosts": [
+    {
+      "release": "0.6.23",
+      "series": {
+        "original": {
+          "change": 0.6346381474316524,
+          "withinMemoryGoal": false,
+          "rounds": [
+            {
+              "label": "round1",
+              "count": 7,
+              "peakSum": 1548132352,
+              "native": 109,
+              "handles": 4310,
+              "bytes": 785518592,
+              "heap": 55598948
+            },
+            {
+              "label": "round2",
+              "count": 7,
+              "peakSum": 1569042432,
+              "native": 109,
+              "handles": 4352,
+              "bytes": 1099407360,
+              "heap": 91683348
+            },
+            {
+              "label": "round3",
+              "count": 7,
+              "peakSum": 1764167680,
+              "native": 109,
+              "handles": 4361,
+              "bytes": 1332932608,
+              "heap": 178372424
+            },
+            {
+              "label": "round4",
+              "count": 7,
+              "peakSum": 1859760128,
+              "native": 109,
+              "handles": 4370,
+              "bytes": 1665900544,
+              "heap": 310755680
+            },
+            {
+              "label": "round5",
+              "count": 7,
+              "peakSum": 2259394560,
+              "native": 109,
+              "handles": 4363,
+              "bytes": 1418014720,
+              "heap": 161234716
+            },
+            {
+              "label": "round6",
+              "count": 7,
+              "peakSum": 2261135360,
+              "native": 109,
+              "handles": 4367,
+              "bytes": 1473187840,
+              "heap": 207439308
+            },
+            {
+              "label": "round7",
+              "count": 7,
+              "peakSum": 2261921792,
+              "native": 109,
+              "handles": 4369,
+              "bytes": 1502179328,
+              "heap": 183121572
+            },
+            {
+              "label": "round8",
+              "count": 7,
+              "peakSum": 2263945216,
+              "native": 109,
+              "handles": 4372,
+              "bytes": 1513357312,
+              "heap": 190965504
+            },
+            {
+              "label": "round9",
+              "count": 7,
+              "peakSum": 2264317952,
+              "native": 109,
+              "handles": 4372,
+              "bytes": 1574039552,
+              "heap": 199152740
+            },
+            {
+              "label": "round10",
+              "count": 7,
+              "peakSum": 2264940544,
+              "native": 109,
+              "handles": 4293,
+              "bytes": 1284038656,
+              "heap": 141219640
+            }
+          ]
+        },
+        "binary": {
+          "change": 0.795888697102742,
+          "withinMemoryGoal": false,
+          "rounds": [
+            {
+              "label": "round1",
+              "count": 7,
+              "peakSum": 1227931648,
+              "native": 109,
+              "handles": 4299,
+              "bytes": 707158016,
+              "heap": 54407120
+            },
+            {
+              "label": "round2",
+              "count": 7,
+              "peakSum": 1387925504,
+              "native": 109,
+              "handles": 4358,
+              "bytes": 1237733376,
+              "heap": 190129392
+            },
+            {
+              "label": "round3",
+              "count": 7,
+              "peakSum": 1537892352,
+              "native": 109,
+              "handles": 4367,
+              "bytes": 1345462272,
+              "heap": 200334576
+            },
+            {
+              "label": "round4",
+              "count": 7,
+              "peakSum": 1724878848,
+              "native": 109,
+              "handles": 4367,
+              "bytes": 1241063424,
+              "heap": 112088924
+            },
+            {
+              "label": "round5",
+              "count": 7,
+              "peakSum": 1916567552,
+              "native": 109,
+              "handles": 4377,
+              "bytes": 1293029376,
+              "heap": 147035720
+            },
+            {
+              "label": "round6",
+              "count": 7,
+              "peakSum": 1917972480,
+              "native": 109,
+              "handles": 4389,
+              "bytes": 1529561088,
+              "heap": 208084936
+            },
+            {
+              "label": "round7",
+              "count": 7,
+              "peakSum": 2130219008,
+              "native": 109,
+              "handles": 4384,
+              "bytes": 1502318592,
+              "heap": 170990056
+            },
+            {
+              "label": "round8",
+              "count": 7,
+              "peakSum": 2130391040,
+              "native": 109,
+              "handles": 4399,
+              "bytes": 1534324736,
+              "heap": 178023940
+            },
+            {
+              "label": "round9",
+              "count": 7,
+              "peakSum": 2171727872,
+              "native": 109,
+              "handles": 4402,
+              "bytes": 1520869376,
+              "heap": 185918968
+            },
+            {
+              "label": "round10",
+              "count": 7,
+              "peakSum": 2207264768,
+              "native": 109,
+              "handles": 4322,
+              "bytes": 1269977088,
+              "heap": 143331332
+            }
+          ]
+        },
+        "packaged": {
+          "change": 0.4125640412381516,
+          "withinMemoryGoal": false,
+          "rounds": [
+            {
+              "label": "round1",
+              "count": 7,
+              "peakSum": 1088733184,
+              "native": 109,
+              "handles": 4306,
+              "bytes": 650780672,
+              "heap": 54446748
+            },
+            {
+              "label": "round2",
+              "count": 7,
+              "peakSum": 1174278144,
+              "native": 109,
+              "handles": 4356,
+              "bytes": 976584704,
+              "heap": 105140140
+            },
+            {
+              "label": "round3",
+              "count": 7,
+              "peakSum": 1328201728,
+              "native": 109,
+              "handles": 4372,
+              "bytes": 1067757568,
+              "heap": 116742084
+            },
+            {
+              "label": "round4",
+              "count": 7,
+              "peakSum": 1499262976,
+              "native": 109,
+              "handles": 4413,
+              "bytes": 1321226240,
+              "heap": 191543128
+            },
+            {
+              "label": "round5",
+              "count": 7,
+              "peakSum": 1585795072,
+              "native": 109,
+              "handles": 4379,
+              "bytes": 1321230336,
+              "heap": 129030620
+            },
+            {
+              "label": "round6",
+              "count": 7,
+              "peakSum": 1611636736,
+              "native": 109,
+              "handles": 4367,
+              "bytes": 1341009920,
+              "heap": 117606792
+            },
+            {
+              "label": "round7",
+              "count": 7,
+              "peakSum": 1616093184,
+              "native": 109,
+              "handles": 4370,
+              "bytes": 1290764288,
+              "heap": 112748380
+            },
+            {
+              "label": "round8",
+              "count": 7,
+              "peakSum": 1618681856,
+              "native": 109,
+              "handles": 4411,
+              "bytes": 1438236672,
+              "heap": 188831024
+            },
+            {
+              "label": "round9",
+              "count": 7,
+              "peakSum": 1730162688,
+              "native": 109,
+              "handles": 4385,
+              "bytes": 1338118144,
+              "heap": 157984200
+            },
+            {
+              "label": "round10",
+              "count": 7,
+              "peakSum": 1730162688,
+              "native": 109,
+              "handles": 4340,
+              "bytes": 919269376,
+              "heap": 65075200
+            }
+          ]
+        },
+        "continuation": {
+          "change": 0.22458139926773596,
+          "withinMemoryGoal": false,
+          "rounds": [
+            {
+              "label": "round1",
+              "count": 7,
+              "peakSum": 1730772992,
+              "native": 109,
+              "handles": 4305,
+              "bytes": 802123776,
+              "heap": 65906276
+            },
+            {
+              "label": "round2",
+              "count": 7,
+              "peakSum": 1731129344,
+              "native": 109,
+              "handles": 4351,
+              "bytes": 1073086464,
+              "heap": 132851788
+            },
+            {
+              "label": "round3",
+              "count": 7,
+              "peakSum": 1732284416,
+              "native": 109,
+              "handles": 4353,
+              "bytes": 1192796160,
+              "heap": 119996080
+            },
+            {
+              "label": "round4",
+              "count": 7,
+              "peakSum": 1732644864,
+              "native": 109,
+              "handles": 4396,
+              "bytes": 1386004480,
+              "heap": 196102792
+            },
+            {
+              "label": "round5",
+              "count": 7,
+              "peakSum": 1733017600,
+              "native": 109,
+              "handles": 4378,
+              "bytes": 1370202112,
+              "heap": 146271032
+            },
+            {
+              "label": "round6",
+              "count": 7,
+              "peakSum": 1733021696,
+              "native": 109,
+              "handles": 4419,
+              "bytes": 1482014720,
+              "heap": 221353976
+            },
+            {
+              "label": "round7",
+              "count": 7,
+              "peakSum": 1837432832,
+              "native": 109,
+              "handles": 4460,
+              "bytes": 1662275584,
+              "heap": 295656120
+            },
+            {
+              "label": "round8",
+              "count": 7,
+              "peakSum": 1913028608,
+              "native": 109,
+              "handles": 4370,
+              "bytes": 1520922624,
+              "heap": 142655736
+            },
+            {
+              "label": "round9",
+              "count": 7,
+              "peakSum": 1913077760,
+              "native": 109,
+              "handles": 4367,
+              "bytes": 1494351872,
+              "heap": 138078196
+            },
+            {
+              "label": "round10",
+              "count": 7,
+              "peakSum": 1914036224,
+              "native": 109,
+              "handles": 4308,
+              "bytes": 982265856,
+              "heap": 74851104
+            }
+          ]
+        }
+      }
+    },
+    {
+      "release": "0.6.84",
+      "series": {
+        "original": {
+          "change": 0.7201623003122467,
+          "withinMemoryGoal": false,
+          "rounds": [
+            {
+              "label": "round1",
+              "count": 7,
+              "peakSum": 1456693248,
+              "native": 109,
+              "handles": 4362,
+              "bytes": 722792448,
+              "heap": 61076704
+            },
+            {
+              "label": "round2",
+              "count": 7,
+              "peakSum": 1598009344,
+              "native": 109,
+              "handles": 4406,
+              "bytes": 1165520896,
+              "heap": 137397900
+            },
+            {
+              "label": "round3",
+              "count": 7,
+              "peakSum": 1839591424,
+              "native": 109,
+              "handles": 4397,
+              "bytes": 1201782784,
+              "heap": 130982028
+            },
+            {
+              "label": "round4",
+              "count": 7,
+              "peakSum": 1843412992,
+              "native": 109,
+              "handles": 4427,
+              "bytes": 1570709504,
+              "heap": 248648572
+            },
+            {
+              "label": "round5",
+              "count": 7,
+              "peakSum": 2122706944,
+              "native": 109,
+              "handles": 4403,
+              "bytes": 1691176960,
+              "heap": 313785836
+            },
+            {
+              "label": "round6",
+              "count": 7,
+              "peakSum": 2296995840,
+              "native": 109,
+              "handles": 4412,
+              "bytes": 1428094976,
+              "heap": 227982832
+            },
+            {
+              "label": "round7",
+              "count": 7,
+              "peakSum": 2298474496,
+              "native": 109,
+              "handles": 4405,
+              "bytes": 1390551040,
+              "heap": 172085804
+            },
+            {
+              "label": "round8",
+              "count": 7,
+              "peakSum": 2299924480,
+              "native": 109,
+              "handles": 4414,
+              "bytes": 1492410368,
+              "heap": 196355328
+            },
+            {
+              "label": "round9",
+              "count": 7,
+              "peakSum": 2300715008,
+              "native": 109,
+              "handles": 4438,
+              "bytes": 1600188416,
+              "heap": 201849704
+            },
+            {
+              "label": "round10",
+              "count": 7,
+              "peakSum": 2351345664,
+              "native": 109,
+              "handles": 4363,
+              "bytes": 1243320320,
+              "heap": 150132880
+            }
+          ]
+        },
+        "binary": {
+          "change": 0.943239332412312,
+          "withinMemoryGoal": false,
+          "rounds": [
+            {
+              "label": "round1",
+              "count": 7,
+              "peakSum": 1348534272,
+              "native": 109,
+              "handles": 4356,
+              "bytes": 625577984,
+              "heap": 59720084
+            },
+            {
+              "label": "round2",
+              "count": 7,
+              "peakSum": 1456087040,
+              "native": 109,
+              "handles": 4402,
+              "bytes": 1012645888,
+              "heap": 126120612
+            },
+            {
+              "label": "round3",
+              "count": 7,
+              "peakSum": 1644056576,
+              "native": 109,
+              "handles": 4436,
+              "bytes": 1397702656,
+              "heap": 287457472
+            },
+            {
+              "label": "round4",
+              "count": 7,
+              "peakSum": 2141364224,
+              "native": 109,
+              "handles": 4427,
+              "bytes": 1204441088,
+              "heap": 161289556
+            },
+            {
+              "label": "round5",
+              "count": 7,
+              "peakSum": 2141577216,
+              "native": 109,
+              "handles": 4464,
+              "bytes": 1792987136,
+              "heap": 341841480
+            },
+            {
+              "label": "round6",
+              "count": 7,
+              "peakSum": 2301808640,
+              "native": 109,
+              "handles": 4483,
+              "bytes": 1756483584,
+              "heap": 364566940
+            },
+            {
+              "label": "round7",
+              "count": 7,
+              "peakSum": 2424623104,
+              "native": 109,
+              "handles": 4520,
+              "bytes": 2201190400,
+              "heap": 544660548
+            },
+            {
+              "label": "round8",
+              "count": 7,
+              "peakSum": 2772451328,
+              "native": 109,
+              "handles": 4433,
+              "bytes": 1705873408,
+              "heap": 213069244
+            },
+            {
+              "label": "round9",
+              "count": 7,
+              "peakSum": 2772750336,
+              "native": 109,
+              "handles": 4470,
+              "bytes": 2147143680,
+              "heap": 394092312
+            },
+            {
+              "label": "round10",
+              "count": 7,
+              "peakSum": 2775707648,
+              "native": 109,
+              "handles": 4383,
+              "bytes": 1215647744,
+              "heap": 150399432
+            }
+          ]
+        },
+        "packaged": {
+          "change": 0.4799403031305658,
+          "withinMemoryGoal": false,
+          "rounds": [
+            {
+              "label": "round1",
+              "count": 7,
+              "peakSum": 1089724416,
+              "native": 108,
+              "handles": 4322,
+              "bytes": 581840896,
+              "heap": 59704776
+            },
+            {
+              "label": "round2",
+              "count": 7,
+              "peakSum": 1174499328,
+              "native": 108,
+              "handles": 4356,
+              "bytes": 863514624,
+              "heap": 109740704
+            },
+            {
+              "label": "round3",
+              "count": 7,
+              "peakSum": 1342132224,
+              "native": 108,
+              "handles": 4365,
+              "bytes": 984760320,
+              "heap": 107794224
+            },
+            {
+              "label": "round4",
+              "count": 7,
+              "peakSum": 1478238208,
+              "native": 108,
+              "handles": 4407,
+              "bytes": 1169989632,
+              "heap": 183994060
+            },
+            {
+              "label": "round5",
+              "count": 7,
+              "peakSum": 1523060736,
+              "native": 108,
+              "handles": 4382,
+              "bytes": 1174847488,
+              "heap": 143969092
+            },
+            {
+              "label": "round6",
+              "count": 7,
+              "peakSum": 1538453504,
+              "native": 108,
+              "handles": 4378,
+              "bytes": 1222303744,
+              "heap": 141207104
+            },
+            {
+              "label": "round7",
+              "count": 7,
+              "peakSum": 1614442496,
+              "native": 108,
+              "handles": 4380,
+              "bytes": 1167724544,
+              "heap": 136955556
+            },
+            {
+              "label": "round8",
+              "count": 7,
+              "peakSum": 1626984448,
+              "native": 108,
+              "handles": 4369,
+              "bytes": 1169416192,
+              "heap": 107363188
+            },
+            {
+              "label": "round9",
+              "count": 7,
+              "peakSum": 1626984448,
+              "native": 108,
+              "handles": 4411,
+              "bytes": 1227563008,
+              "heap": 185060140
+            },
+            {
+              "label": "round10",
+              "count": 7,
+              "peakSum": 1662595072,
+              "native": 108,
+              "handles": 4345,
+              "bytes": 861089792,
+              "heap": 71940840
+            }
+          ]
+        },
+        "continuation": {
+          "change": 0.24600703337688426,
+          "withinMemoryGoal": false,
+          "rounds": [
+            {
+              "label": "round1",
+              "count": 7,
+              "peakSum": 1663614976,
+              "native": 108,
+              "handles": 4306,
+              "bytes": 711651328,
+              "heap": 72428400
+            },
+            {
+              "label": "round2",
+              "count": 7,
+              "peakSum": 1663868928,
+              "native": 108,
+              "handles": 4349,
+              "bytes": 969936896,
+              "heap": 132578212
+            },
+            {
+              "label": "round3",
+              "count": 7,
+              "peakSum": 1663885312,
+              "native": 108,
+              "handles": 4348,
+              "bytes": 1103753216,
+              "heap": 108085604
+            },
+            {
+              "label": "round4",
+              "count": 7,
+              "peakSum": 1663885312,
+              "native": 108,
+              "handles": 4392,
+              "bytes": 1235841024,
+              "heap": 184859296
+            },
+            {
+              "label": "round5",
+              "count": 7,
+              "peakSum": 1698684928,
+              "native": 108,
+              "handles": 4380,
+              "bytes": 1288486912,
+              "heap": 155565940
+            },
+            {
+              "label": "round6",
+              "count": 7,
+              "peakSum": 1699504128,
+              "native": 108,
+              "handles": 4422,
+              "bytes": 1392336896,
+              "heap": 230925664
+            },
+            {
+              "label": "round7",
+              "count": 7,
+              "peakSum": 1909248000,
+              "native": 108,
+              "handles": 4371,
+              "bytes": 1348808704,
+              "heap": 117927592
+            },
+            {
+              "label": "round8",
+              "count": 7,
+              "peakSum": 1909366784,
+              "native": 108,
+              "handles": 4413,
+              "bytes": 1415782400,
+              "heap": 195100020
+            },
+            {
+              "label": "round9",
+              "count": 7,
+              "peakSum": 1909645312,
+              "native": 108,
+              "handles": 4422,
+              "bytes": 1372561408,
+              "heap": 162343468
+            },
+            {
+              "label": "round10",
+              "count": 7,
+              "peakSum": 1910706176,
+              "native": 108,
+              "handles": 4312,
+              "bytes": 886722560,
+              "heap": 81760416
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

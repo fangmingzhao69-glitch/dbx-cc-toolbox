@@ -38,6 +38,7 @@ struct Slot {
     doc: Option<Arc<Doc>>,
 }
 pub struct Store {
+    markdown: crate::markdown::Markdown,
     dbf: crate::dbf::Dbf,
     dir: PathBuf,
     slots: Mutex<HashMap<String, Slot>>,
@@ -49,9 +50,11 @@ fn io(e: std::io::Error) -> String {
     e.to_string()
 }
 impl Store {
-    pub fn new(dir: PathBuf) -> std::io::Result<Self> {
+    pub fn new(root: PathBuf) -> std::io::Result<Self> {
+        let dir = root.join("cr-preview/v1");
         fs::create_dir_all(&dir)?;
         Ok(Self {
+            markdown: crate::markdown::Markdown::new(root.join("markdown-editor")),
             dbf: crate::dbf::Dbf::new(dir.clone()),
             dir,
             slots: Mutex::default(),
@@ -76,6 +79,9 @@ impl Store {
         Ok(last)
     }
     pub fn request(&self, m: &str, p: &Value) -> R<Value> {
+        if let Some(method) = m.strip_prefix("markdown/") {
+            return self.markdown.request(method, p);
+        }
         if m.starts_with("dbf/") || m.starts_with("connection/") {
             return self.dbf.request(m, p);
         }
@@ -547,7 +553,7 @@ mod failure_tests {
             );
             assert_eq!(store.latest("left").unwrap(), 1);
             assert_eq!(fs::read(store.path("left", 1)).unwrap(), b"old");
-            assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+            assert_eq!(fs::read_dir(&store.dir).unwrap().count(), 1);
         }
     }
 }

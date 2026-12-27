@@ -1,11 +1,13 @@
 import {host} from './host'
 import {download} from './export'
+import {markdownInvoke} from './markdown-host'
 
 export const dataTools={
   jsonworkbench:'JSON 网格编辑',xml:'XML 数据解析',dbfstudio:'DBF 文件工作台',
   jsondiff:'JSON 内容比对',csvcompare:'CSV 内容比对',escape:'Escape 编解码',
   dataconvert:'数据格式转换',home:'首页数据概览',import:'临时数据建表',
-  quicksheet:'快速建数据表',validation:'数据验证排查',settings:'系统参数配置'
+  quicksheet:'快速建数据表',validation:'数据验证排查',drawboard:'自由画板',
+  diagrams:'流程图与架构图',markdown:'Markdown 编辑器',settings:'系统参数配置'
 } as const
 export type ToolId=keyof typeof dataTools
 type Instance={receive?:(payload:any)=>void;hide?:()=>void;show?:()=>void;dispose?:()=>Promise<void>|void}
@@ -29,6 +31,7 @@ export function createDataTools(container:HTMLElement,notify:(s:string)=>void,na
   const entries=new Map<ToolId,Entry>()
   let active:ToolId|undefined
   let sequence=0
+  let palette:MutationObserver|undefined
   const shared=Promise.all([load('tools/styles.js'),load('shared/bridge.js'),load('js/host-adapter.js')]).then(async ([styles,api,adapter])=>{
     const style=document.createElement('style')
     style.textContent=styles.default+'\n:host{color:var(--text);background:var(--bg);min-height:0;min-width:0;overflow:hidden}.tool-pane[hidden]{display:none!important}.tool-pane{height:100%;overflow:auto}.dbf-studio-host,.cc-json-workbench-surface{height:100%;width:100%;min-height:0;flex:1}.cc-dataconvert-frame{height:100%}'
@@ -41,6 +44,8 @@ export function createDataTools(container:HTMLElement,notify:(s:string)=>void,na
       }
     }
     syncPalette()
+    palette=new MutationObserver(syncPalette)
+    palette.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})
     const settings=await adapter.createHostAdapter(notify)
     const wrapped={
       get:settings.get,
@@ -75,9 +80,22 @@ export function createDataTools(container:HTMLElement,notify:(s:string)=>void,na
     panel.hidden=true
     surface.append(panel)
     const instance=Promise.all([shared,load('tools/'+id+'/index.js'),id==='import'?loadSpreadsheet():null]).then(([ctx,module])=>{
-      const result=module.default(ctx,panel)
+      const result=module.default(id==='markdown'?{...ctx,bridge:{...host,invoke:markdownInvoke}}:ctx,panel)
       if(id==='home')panel.querySelector('[data-goto="invoice"]')?.remove()
       if(id==='settings'){
+        const revoke=document.createElement('button')
+        revoke.textContent='撤销 Markdown 文件授权'
+        revoke.id='revoke-markdown'
+        revoke.onclick=async()=>{
+          if(!revoke.dataset.confirm){revoke.dataset.confirm='1';revoke.textContent='确认撤销授权（请先保存工作）';return}
+          try{
+            await markdownInvoke('markdown/revoke')
+            notify('已撤销授权，外部文档需重新选择后才能读写')
+          }catch(e){notify(String(e))}
+          delete revoke.dataset.confirm
+          revoke.textContent='撤销 Markdown 文件授权'
+        }
+        panel.querySelector('.settings-list')?.append(revoke)
         const clear=panel.querySelector<HTMLButtonElement>('#set-clear')
         if(clear){
           const reset=document.createElement('button')
@@ -128,6 +146,7 @@ export function createDataTools(container:HTMLElement,notify:(s:string)=>void,na
     if(payload!==undefined)instance.receive?.(payload)
   }
   async function dispose(){
+    palette?.disconnect()
     hide()
     await Promise.allSettled([...entries.values()].map(async e=>(await e.instance).dispose?.()))
     await (await shared).flush()

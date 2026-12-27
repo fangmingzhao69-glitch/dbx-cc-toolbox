@@ -1009,6 +1009,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         // 恢复 Tabs：与启动时通过「打开方式」已打开的标签页合并，而非覆盖。
         // 标签页恢复与否跟随「启动时」设置；文件夹不在其中——上次打开的目录总是自动恢复
         const tabsToRestore: any[] = get().startupBehavior === 'restore' ? (session.tabs || []) : [];
+        const withContent = new Set(tabsToRestore.filter(t => typeof t?.content === 'string').map(t => t.id));
         const preOpened = get().tabs;
         const restoredTabs: Tab[] = tabsToRestore
           .filter((t) => t && typeof t.id === 'string' && !preOpened.some((p) => p.id === t.id))
@@ -1029,7 +1030,7 @@ export const useAppStore = create<AppState>((set, get) => ({
               if (!result.success || result.content === undefined) return null;
               const diskContent = result.content || '';
               // 上次退出前未保存的修改优先于磁盘内容，避免重启丢稿
-              const useDirty = tab.isDirty && tab.content.length > 0 && tab.content !== diskContent;
+              const useDirty = tab.isDirty && withContent.has(tab.id) && tab.content !== diskContent;
               const diskSig = contentSig(diskContent);
               // 退出之后文件又被别的程序改过：恢复的修改和磁盘上是两份，交给用户决定
               const externallyModified = useDirty && !!tab.diskSig && tab.diskSig !== diskSig;
@@ -1067,7 +1068,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (settings) {
         set({
           appearanceMode: settings.appearanceMode || 'system',
-          startupBehavior: settings.startupBehavior === 'restore' ? 'restore' : 'blank',
+          startupBehavior: settings.startupBehavior === 'blank' ? 'blank' : 'restore',
           autoSave: !!settings.autoSave,
           imageCompression: settings.imageCompression ?? true,
           imageStorage: normalizeImageStorage(settings.imageStorage),
@@ -1266,9 +1267,7 @@ const UPDATE_ANNOUNCED_KEY = 'iml.update.announced';
 function wasUpdateAnnounced(version: string): boolean { try { return localStorage.getItem(UPDATE_ANNOUNCED_KEY) === version; } catch { return false; } }
 function markUpdateAnnounced(version: string) { try { localStorage.setItem(UPDATE_ANNOUNCED_KEY, version); } catch { /* 存不了就下次再弹 */ } }
 
-// ── 会话持久化（防抖写入 localStorage）──
-// 未保存的修改（脏标签页 / 新建未命名文档）连同内容一起保存，重启后可恢复；超大内容跳过以免撑爆 localStorage
-const MAX_PERSISTED_CONTENT = 1_500_000;
+// 工作台按完整会话保存。不能静默丢弃某一页的正文再提交空页。
 // 只有主窗口持有真实会话；?window=xxx 的独立页面（截图用）store 是空的，绝不能让它们写回 localStorage
 const isMainWindow = !new URLSearchParams(window.location.search).get('window');
 let sessionSaveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1285,11 +1284,13 @@ function persistSession(state: AppState) {
     sidebarVisible: state.sidebarVisible,
     sidebarTab: state.sidebarTab,
     tabs: state.tabs.map(t => {
-      const keepContent = (t.isDirty || t.id.startsWith('new-')) && t.content.length <= MAX_PERSISTED_CONTENT;
+      const keepContent = t.isDirty || t.id.startsWith('new-');
       return { id: t.id, title: t.title, isDirty: t.isDirty, mode: t.mode, ...(keepContent ? { content: t.content, diskSig: t.diskSig } : {}) };
     }),
   };
-  return window.api.app.setSession(JSON.stringify(sessionToSave));
+  return Promise.resolve(window.api.app.setSession(JSON.stringify(sessionToSave))).catch(() => {
+    state.notify('草稿保存失败，上次成功保存的版本已保留。请另存文档后再关闭。', 10000);
+  });
 }
 
 /** 立即落盘：先让编辑器把未写回的内容刷进 store，再写 localStorage（关窗 / 失焦时调用） */

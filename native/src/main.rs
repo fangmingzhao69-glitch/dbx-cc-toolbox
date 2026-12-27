@@ -6,6 +6,7 @@ mod dbf;
 mod documents;
 mod filter;
 mod index;
+mod markdown;
 use documents::Store;
 
 impl PluginHandler for Store {
@@ -39,7 +40,32 @@ fn main() -> std::io::Result<()> {
     }
     let data = std::env::var_os("DBX_PLUGIN_DATA_DIR")
         .ok_or_else(|| std::io::Error::other("missing DBX_PLUGIN_DATA_DIR"))?;
-    let store = Store::new(std::path::PathBuf::from(data).join("cr-preview/v1"))?;
+    let store = Store::new(std::path::PathBuf::from(data))?;
+    let metadata = [
+        "app/dataDir",
+        "fs/read",
+        "fs/write",
+        "fs/stat",
+        "fs/list",
+        "fs/readDir",
+        "fs/rename",
+        "fs/copy",
+        "fs/delete",
+        "fs/mkdir",
+        "fs/readImage",
+        "fs/writeBytes",
+        "fs/pickFile",
+        "fs/pickSaveFile",
+        "fs/pickDir",
+        "export/pdf",
+        "stream",
+        "revoke",
+    ]
+    .iter()
+    .fold(
+        PluginMetadata::new("com.cctoolbox.jsongrid.preview", env!("CARGO_PKG_VERSION")),
+        |m, s| m.with_capability(format!("markdown/{s}")),
+    );
     PluginServer::new(
         [
             "info",
@@ -60,10 +86,9 @@ fn main() -> std::io::Result<()> {
             "delete",
         ]
         .iter()
-        .fold(
-            PluginMetadata::new("com.cctoolbox.jsongrid.preview", env!("CARGO_PKG_VERSION")),
-            |meta, action| meta.with_capability(format!("cr/{action}")),
-        )
+        .fold(metadata, |meta, action| {
+            meta.with_capability(format!("cr/{action}"))
+        })
         .with_capability("connection/test")
         .with_capability("connection/connect")
         .with_capability("connection/disconnect")

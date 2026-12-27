@@ -353,7 +353,7 @@ export function createDbxApi(): WindowApi {
       },
       setSession: async (data) => {
         const p = await configPath('session.json');
-        if (p) { try { await rpc('fs/write', { path: p, content: data }); } catch { /* 写不进就算了 */ } }
+        if (p) { await rpc('fs/write', { path: p, content: data }); return; }
         try { localStorage.setItem('iml_session', data); } catch { /* 沙箱 */ }
       },
       clearSession: async () => {

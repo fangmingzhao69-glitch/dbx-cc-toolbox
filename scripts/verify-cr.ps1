@@ -11,7 +11,7 @@ try {
     if ($LASTEXITCODE) { throw 'Rust 编译失败' }
     npm --prefix workbench run build
     if ($LASTEXITCODE) { throw '工作台构建失败' }
-    foreach ($script in 'scripts/package-cr.mjs','test-cr.mjs','test-cr-large.mjs','test-cr-recovery.mjs','test-cr-filter.mjs','test-cr-tools.mjs') {
+    foreach ($script in 'scripts/package-cr.mjs','test-cr.mjs','test-cr-large.mjs','test-cr-recovery.mjs','test-cr-filter.mjs','test-cr-tools.mjs','test-cr-markdown.mjs','test-cr-editors.mjs') {
         node $script
         if ($LASTEXITCODE) { throw "$script 失败" }
     }
@@ -20,6 +20,8 @@ try {
         $env:CC_JSON_SIDECAR_EXE=(Resolve-Path native/target/release/cc-toolbox.exe).Path
         node test-dbf-sidecar.mjs
         if ($LASTEXITCODE) {throw 'Rust DBF regression failed'}
+        node test-markdown-sidecar.mjs
+        if ($LASTEXITCODE) {throw 'Rust Markdown regression failed'}
     } finally { $env:CC_JSON_SIDECAR_EXE=$previousBinary }
     node scripts/package-cr.mjs --compat
     if ($LASTEXITCODE) { throw 'Compatibility package failed' }

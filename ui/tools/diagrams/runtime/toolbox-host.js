@@ -7,15 +7,7 @@
         ready: new Promise(resolve => { connected = resolve; }),
         locale: boot.locale,
         theme: boot.theme,
-        readAsset: path => invoke('asset', path).then(asset => {
-            if (!asset.bytes) return asset;
-            const bytes = new Uint8Array(asset.bytes);
-            let binary = '';
-            for (let at = 0; at < bytes.length; at += 0x8000) {
-                binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
-            }
-            return { dataBase64: btoa(binary), contentType: asset.contentType };
-        }),
+        readAsset: path => invoke('asset', path),
         saveFile: (options, bytes) => invoke('save', options, bytes),
         copy: text => invoke('copy', text),
         request(method, args) {

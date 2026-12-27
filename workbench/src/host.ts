@@ -1,6 +1,7 @@
 type Host = {
   ready: Promise<void>
-  invoke(method:string, params:unknown):Promise<any>
+  invoke(method:string, params:unknown,options?:object):Promise<any>
+  clipboard?:{readImage?:()=>Promise<{dataBase64:string,contentType:string}>}
   workbench?:{onClose(callback:()=>Promise<void>):void}
   context?:unknown
   onContext?:(callback:(ctx:unknown)=>void)=>void

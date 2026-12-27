@@ -34,6 +34,8 @@ impl<E:std::fmt::Debug> CheckedStop for Result<(),E>{fn checked(self){self.unwra
 async fn main() {
     let version=env!("CC_RUNTIME_VERSION");
     for package in ["dist/cc-cr-preview.dbxp","dist/cc-cr-framed.dbxp"] {
+    let file=if version=="0.6.23"{package.replace(".dbxp","-compat.dbxp")}else{package.to_string()};
+    let package=file.as_str();
     let root=tempfile::tempdir().unwrap();
     let id="com.cctoolbox.jsongrid.preview";
     let installer=PluginPackageInstaller::new(root.path().join("plugins"),version).unwrap();

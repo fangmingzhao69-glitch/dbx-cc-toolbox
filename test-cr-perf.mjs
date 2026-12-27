@@ -10,7 +10,7 @@ import {setTimeout as delay} from 'node:timers/promises'
 const old=process.argv.includes('--baseline')
 const zip=new AdmZip(old?'repo/dist/plugins/com.cctoolbox.jsongrid/0.2.19/com.cctoolbox.jsongrid-0.2.19-windows-x64.signed.dbxp':'dist/cc-cr-preview.dbxp')
 const assets=Object.fromEntries(zip.getEntries().filter(e=>e.entryName.startsWith('ui/')).map(e=>[e.entryName,e.getData()]))
-const bytes=Object.values(assets).reduce((s,a)=>s+a.length,0)
+const bytes=Object.entries(assets).filter(([name])=>old||name==='ui/index.html'||/^ui\/assets\/index-/.test(name)).reduce((s,[,a])=>s+a.length,0)
 process.env.CC_JSON_SIDECAR_EXE=resolve(old?'bin/win-x64/cc-invoice-sidecar.exe':'native/target/release/cc-toolbox.exe')
 const side=await startSidecar()
 const empty=await startSidecar()

@@ -1,0 +1,219 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs/promises'
+import {join,resolve} from 'node:path'
+import {startSidecar} from './scripts/json-test-support.mjs'
+import AdmZip from 'adm-zip'
+import {openTestBrowser} from './scripts/browser-test-support.mjs'
+import installGbk from './ui/tools/dbfstudio/gbk-table.js'
+import installDbf from './ui/tools/dbfstudio/dbf-core.js'
+const archive=new AdmZip('dist/cc-cr-preview.dbxp')
+const browser=await openTestBrowser()
+process.env.CC_JSON_SIDECAR_EXE=resolve('native/target/release/cc-toolbox.exe')
+const side=await startSidecar()
+const errors=[]
+try{
+ const page=await browser.newPage()
+ await side.invoke('plugin/initialize',{host:{protocolVersions:[1]}})
+ await page.exposeFunction('invoke',side.invoke)
+ page.setDefaultTimeout(5000)
+ await page.setViewport({width:1480,height:950})
+ page.on('pageerror',e=>{errors.push(e.message);console.log(e.message.slice(0,120))})
+ const origin='http://dbx-plugin.localhost'
+ const csp=`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' http://dbx-plugin.localhost; style-src 'unsafe-inline' http://dbx-plugin.localhost; img-src data: blob: http://dbx-plugin.localhost; font-src data: http://dbx-plugin.localhost; connect-src 'none'; worker-src 'none'">`
+ const boot=`<script>
+ const store=new Map()
+ window.saved=[]
+ window.dbxPlugin={locale:'zh-CN',ready:Promise.resolve(),capabilities:{storage:true,connectionsApi:true,dataApi:true,fileTransfer:{beginSave:true}},
+ fileTransfer:{
+  beginSave:async meta=>{window.nextSave={...meta,bytes:[]};return {handleId:'fixture',chunkBytes:1024}},
+  write:async (_,offset,data)=>{const bytes=typeof data==='string'?Uint8Array.from(atob(data),c=>c.charCodeAt(0)):new Uint8Array(data);if(offset!==window.nextSave.bytes.length)throw Error('offset');window.nextSave.bytes.push(...bytes);return {written:bytes.length}},
+  finish:async()=>window.saved.push(window.nextSave),cancel:async()=>{}
+ },
+ getConnections:async()=>[{name:'只读测试',id:'test',connected:true,readOnly:true,dialect:'postgres'}],
+ queryData:async req=>{(window.queries??=[]).push(req);return {columns:[{name:'count'}],rows:[[5]]}},
+ copy:async()=>{},onContext:f=>window.receive=f,workbench:{onClose:f=>window.flush=f},
+ storage:{get:async k=>store.get(k),set:async(k,v)=>store.set(k,v),delete:async k=>store.delete(k)},
+ invoke:window.invoke}
+ </script>`
+ const requests=[]
+ await page.setRequestInterception(true)
+ page.on('request',r=>{
+   const url=new URL(r.url())
+   if(url.origin!==origin)return r.abort()
+   const name='ui'+url.pathname
+   requests.push(name)
+   let data=archive.readFile(name)
+   if(!data){console.log('missing',name);return r.abort()}
+   if(name==='ui/index.html')data=data.toString().replace('<head>','<head>'+csp+boot)
+   return r.respond({headers:{'Access-Control-Allow-Origin':'*'},body:data,contentType:(name.endsWith('.html')?'text/html':name.endsWith('.css')?'text/css':'text/javascript')+';charset=utf-8'})
+ })
+ await page.setContent('<iframe sandbox="allow-scripts" width="1440" height="920" src="'+origin+'/index.html"></iframe>')
+ const f=page.frames()[1]
+ await f.waitForSelector('section[aria-busy=false]')
+ assert.ok(!requests.some(n=>n.includes('tools/')||n.includes('xlsx')))
+ const ids=await f.$$eval('details button',buttons=>buttons.map(b=>b.dataset.tool))
+ assert.equal(ids.length,12)
+ const src='{"a.b":[{"name":"Before","id":9007199254740993}]}'
+ await f.$eval('textarea',(e,text)=>{e.value=text;e.dispatchEvent(new Event('input'))},src)
+ await f.waitForFunction(()=>document.querySelector('[role=status]').textContent==='草稿已保存')
+ await f.click('.edit-grid')
+ await f.waitForFunction(text=>document.querySelector('#data-tools').shadowRoot?.querySelector('.cc-json-workbench-surface')?.shadowRoot?.querySelector('.cm-content')?.textContent===text,{},src)
+ const cell=await f.evaluateHandle(()=>[...document.querySelector('#data-tools').shadowRoot.querySelector('.cc-json-workbench-surface').shadowRoot.querySelectorAll('.jg-value')].find(v=>v.textContent==='"Before"'))
+ await cell.asElement().focus()
+ await page.keyboard.press('F2')
+ const inline='#data-tools >>> .cc-json-workbench-surface >>> .jg-inline-editor input'
+ await f.waitForSelector(inline)
+ await f.$eval(inline,el=>el.select())
+ await page.keyboard.type('After')
+ await page.keyboard.press('Enter')
+ await f.evaluate(()=>[...document.querySelector('#data-tools').shadowRoot.querySelector('.cc-json-workbench-surface').shadowRoot.querySelectorAll('button')].find(b=>['送到 JSON 解析','Open in JSON parser'].includes(b.textContent.trim())).click())
+ await f.waitForFunction(()=>document.querySelector('textarea').value.includes('After')&&document.querySelector('section').ariaBusy==='false')
+ assert.equal(await f.$$eval('.tab',items=>items.length),1)
+ assert.match(await f.$eval('textarea',e=>e.value),/9007199254740993/)
+ await f.click('section button:nth-of-type(3)')
+ await f.waitForFunction(()=>document.querySelector('textarea').value.includes('Before'))
+ console.log('PASS grid edit, send to same revision and undo with exact integer')
+ const show=async id=>{
+   await f.$eval('[data-tool="'+id+'"]',el=>el.click())
+   await f.waitForFunction(id=>document.querySelector('#data-tools').shadowRoot?.querySelector('#tool-'+id+':not([hidden])')?.childElementCount||document.querySelector('[role=alert]')?.innerText.includes('打开工具失败'),{},id)
+   const alert=await f.evaluate(()=>document.querySelector('[role=alert]')?.textContent)
+   if(alert?.includes('打开工具失败'))throw Error(id+' '+alert)
+   console.log('PASS mount',id)
+ }
+ for(const id of ids)await show(id)
+ const read=selector=>f.evaluate(sel=>{
+   const el=document.querySelector('#data-tools').shadowRoot.querySelector(sel)
+   return el.value??el.textContent
+ },selector)
+ const send=(selector,value)=>f.evaluate((sel,value)=>{
+   const el=document.querySelector('#data-tools').shadowRoot.querySelector(sel)
+   if(value===undefined)el.click()
+   else{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}))}
+ },selector,value)
+ await show('xml')
+ await send('#xml-sample');await send('#xml-format')
+ assert.match(await read('#xml-editor'),/</)
+ await show('escape')
+ await send('#escape-input','中文😀')
+ await send('#escape-encode')
+ assert.match(await read('#escape-output'),/%u4E2D/i)
+ await send('#escape-reuse');await send('#escape-decode')
+ assert.equal(await read('#escape-output'),'中文😀')
+ await show('jsondiff')
+ await send('#diff-left','{"id":9007199254740992}')
+ await send('#diff-right','{"id":9007199254740993}')
+ await send('#diff-run')
+ assert.match(await read('#diff-result'),/9007199254740993/)
+ await show('csvcompare')
+ await f.evaluate(()=>{
+   const root=document.querySelector('#data-tools').shadowRoot
+   for(const side of ['a','b']){
+     const el=root.querySelector('#cmp-file-'+side)
+     const dt=new DataTransfer()
+     dt.items.add(new File(['id,seq,city\n1,2,',side==='a'?'杭州':'上海'],'sample.csv'))
+     el.files=dt.files
+     el.dispatchEvent(new Event('change'))
+   }
+ })
+ await f.waitForFunction(()=>!document.querySelector('#data-tools').shadowRoot.querySelector('#cmp-run').disabled)
+ await send('#cmp-keys','id,seq');await send('#cmp-run')
+ assert.match(await read('#cmp-result'),/修改/)
+ await show('import')
+ await send('#import-source','[{"id":9007199254740993}]');await send('#import-run')
+ assert.match(await read('#import-sql'),/9007199254740993/)
+ await show('quicksheet')
+ await send('#sheet-insert',"INSERT INTO demo(id,name) VALUES (1,'张三')")
+ await send('#sheet-parse-insert')
+ assert.match(await read('#sheet-sql'),/CREATE TABLE/i)
+ await show('validation')
+ await send('#val-connection','test')
+ await send('#val-table','public.orders')
+ await send('#val-columns','id')
+ await send('#val-run')
+ await f.waitForFunction(()=>document.querySelector('#data-tools').shadowRoot.querySelector('#val-result table'))
+ assert.match(await read('#val-result'),/空值检查/)
+ await show('home')
+ await send('#home-refresh')
+ await f.waitForFunction(()=>document.querySelector('#data-tools').shadowRoot.querySelector('.home-test'))
+ await send('.home-test')
+ assert.match(await read('.home-count'),/5/)
+ const queries=await f.evaluate(()=>window.queries)
+ assert.ok(queries.length>=2&&queries.every(q=>q.sql.startsWith('SELECT ')&&q.maxRows===500&&q.connectionId==='test'))
+ await show('validation')
+ await send('#val-source','[{"id":1},{"id":1}]')
+ await send('#val-offline-run')
+ assert.match(await read('#val-offline-result'),/重复/)
+ await show('settings')
+ await send('#set-theme')
+ assert.equal(await f.evaluate(()=>document.documentElement.dataset.theme),'dark')
+ await send('#set-clear');await send('#set-clear')
+ assert.equal(await f.evaluate(()=>document.documentElement.dataset.theme),'light')
+ await show('dbfstudio')
+ await f.waitForSelector('#data-tools >>> #tool-dbfstudio >>> .stage.is-ready')
+ await f.click('#data-tools >>> #tool-dbfstudio >>> #sampleRow button')
+ await f.waitForSelector('#data-tools >>> #tool-dbfstudio >>> #gridBody tr[data-row]')
+ const dbf='#data-tools >>> #tool-dbfstudio >>> '
+ const runtime={}
+ installGbk(runtime);installDbf(runtime)
+ const fields=['FIRST','HIDDEN','LAST'].map(name=>({name,type:'C',length:12}))
+ const bytes=runtime.DBF.buildDbf({fields,rows:Array.from({length:5002},(_,i)=>['A'+i,'NO'+i,'Z'+i]),encoding:'gbk',deleted:Array.from({length:5002},(_,i)=>i===1)}).bytes
+ for(const file of ['first.dbf','second.dbf']){
+   const path=join(side.directory,file)
+   await fs.writeFile(path,bytes)
+   const connected=await side.invoke('connection/connect',{connection:{id:'same',external_config:{source:'file',file:path}}})
+   assert.equal(connected.success,true)
+   await f.evaluate(()=>{
+     window.receive({connectionId:'same',providerId:'com.cctoolbox.jsongrid.preview.dbf'})
+   })
+   await f.waitForFunction(name=>document.querySelector('#data-tools').shadowRoot.querySelector('.dbf-studio-host').shadowRoot.querySelector('#fileName').textContent===name,{},file)
+ }
+ await f.click(dbf+'#columnsBtn')
+ await f.evaluate(()=>{
+   const root=document.querySelector('#data-tools').shadowRoot.querySelector('.dbf-studio-host').shadowRoot
+   Array.from(root.querySelectorAll('#menuRoot .menu-item')).find(el=>el.firstElementChild.textContent==='HIDDEN').click()
+ })
+ let exported=0
+ for(const format of ['csv','json','sql','html','markdown','xlsx','dbf','txt']){
+   await f.click(dbf+'#exportBtn')
+   await f.select(dbf+'#modalRoot .form-grid:first-child .form-row:first-child select',format)
+   await f.click(dbf+'#modalRoot .modal-foot button.primary')
+   await f.waitForFunction(n=>window.saved.length===n,{},++exported)
+   const saved=await f.evaluate(()=>window.saved.at(-1))
+   assert.ok(saved.size>0&&saved.size===saved.bytes.length,format)
+   const buffer=Buffer.from(saved.bytes)
+   if(format==='dbf'){
+     const header=runtime.DBF.parseHeader(buffer)
+     assert.equal(header.recordCount,5001)
+     assert.deepEqual(header.fields.map(v=>v.name),['FIRST','LAST'])
+   }
+   assert.ok(buffer.includes('A5001')&&buffer.includes('Z5001'),format+' missing last row')
+   assert.ok(!buffer.includes('NO5001'),format+' exported hidden column')
+   if(format==='json')assert.equal(JSON.parse(buffer.toString().replace(/^\uFEFF/,'')).length,5001)
+   console.log('PASS DBF',format,saved.size)
+ }
+ await show('jsonworkbench')
+ await f.waitForSelector('#data-tools >>> .cc-json-workbench-surface')
+ await show('dataconvert')
+ const converter=await (await f.waitForSelector('#data-tools >>> .cc-dataconvert-frame')).contentFrame()
+ await converter.waitForSelector('#navQuery')
+ await converter.waitForFunction(()=>!!document.querySelector('#inputText + .CodeMirror')?.CodeMirror)
+ await converter.evaluate(()=>{
+   enterConvertPair(null,'json','yaml')
+   inputEditor.setValue('{"team":"CC","count":3}')
+   document.querySelector('#convertBtn').click()
+ })
+ await converter.waitForFunction(()=>outputEditor.getValue().includes('team: CC'))
+ assert.match(await converter.evaluate(()=>outputEditor.getValue()),/count: 3/)
+ await converter.evaluate(()=>{
+   document.querySelector('#navCsv').click()
+   csvSrcEditor.setValue('name,count\nalpha,3\nbeta,5')
+   document.querySelector('#csvParse').click()
+ })
+ await converter.waitForFunction(()=>document.querySelector('#csvGridWrap').textContent.includes('beta'))
+ for(const nav of ['navConvert','navCompare','navJson','navSql','navImage','navEscape','navUrl','navBytes','navChart','navTime','navQr','navCodegen','navSheet','navCsv','navStats','navDataSql','navQuery']){
+   await converter.$eval('#'+nav,el=>el.click())
+ }
+ console.log('PASS DBF sample, grid and 17 converter navigation targets')
+ await f.evaluate(()=>window.flush())
+ assert.deepEqual(errors,[])
+}finally{await browser.close();await side.close()}

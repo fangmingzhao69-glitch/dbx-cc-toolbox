@@ -2,7 +2,9 @@ use dbx_plugin_sdk::{
     PluginEmitter, PluginError, PluginHandler, PluginMetadata, PluginServer, RequestContext,
 };
 use serde_json::{Value, json};
+mod dbf;
 mod documents;
+mod filter;
 mod index;
 use documents::Store;
 
@@ -31,6 +33,10 @@ impl PluginHandler for Store {
     }
 }
 fn main() -> std::io::Result<()> {
+    if std::env::args().nth(1).as_deref() == Some("--cc-filter") {
+        filter::worker();
+        return Ok(());
+    }
     let data = std::env::var_os("DBX_PLUGIN_DATA_DIR")
         .ok_or_else(|| std::io::Error::other("missing DBX_PLUGIN_DATA_DIR"))?;
     let store = Store::new(std::path::PathBuf::from(data).join("cr-preview/v1"))?;
@@ -50,12 +56,23 @@ fn main() -> std::io::Result<()> {
             "list",
             "preview",
             "checkpoint",
+            "filter",
+            "delete",
         ]
         .iter()
         .fold(
             PluginMetadata::new("com.cctoolbox.jsongrid.preview", env!("CARGO_PKG_VERSION")),
             |meta, action| meta.with_capability(format!("cr/{action}")),
-        ),
+        )
+        .with_capability("connection/test")
+        .with_capability("connection/connect")
+        .with_capability("connection/disconnect")
+        .with_capability("dbf/info")
+        .with_capability("dbf/read")
+        .with_capability("dbf/write-begin")
+        .with_capability("dbf/write-chunk")
+        .with_capability("dbf/write-commit")
+        .with_capability("dbf/write-abort"),
         store,
     )
     .transport(if cfg!(feature = "framed") {

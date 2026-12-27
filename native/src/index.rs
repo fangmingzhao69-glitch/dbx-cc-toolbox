@@ -164,6 +164,41 @@ fn preview(s: &str, n: usize) -> String {
     }
 }
 impl Tree {
+    pub fn check_script(&self, s: &str) -> R<()> {
+        let mut objects = 0;
+        for (id, node) in self.0.iter().enumerate() {
+            let raw = &s[node.start as usize..node.end as usize];
+            let first = raw.as_bytes()[0];
+            if matches!(first, b'[' | b'{') {
+                objects += 1;
+                if objects > 100000 {
+                    return Err("筛选对象超过限制".into());
+                }
+            }
+            if first == b'{' {
+                let mut names = std::collections::HashSet::new();
+                let mut i = id + 1;
+                for _ in 0..node.count {
+                    let child = self.0[i];
+                    let key = serde_json::from_str::<String>(
+                        &s[child.key as usize..child.key_end as usize],
+                    )
+                    .map_err(|_| "字段名无法解码")?;
+                    if !names.insert(key) {
+                        return Err("包含重复字段，无法安全筛选".into());
+                    }
+                    i = child.next as usize;
+                }
+            }
+            if first.is_ascii_digit() || first == b'-' {
+                let value = raw.parse::<f64>().map_err(|_| "无效数字")?;
+                if !value.is_finite() || decimal(raw)? != decimal(&value.to_string())? {
+                    return Err("数字无法保真转换为 JavaScript Number".into());
+                }
+            }
+        }
+        Ok(())
+    }
     pub fn locate(&self, s: &str, id: usize) -> R<Value> {
         let node = self.0.get(id).ok_or("无效节点")?;
         let prefix = &s[..node.start as usize];
@@ -322,6 +357,21 @@ impl Tree {
         };
         Ok(json!({"rows":rows,"total":total,"nodes":self.0.len(),"grid":grid}))
     }
+}
+fn decimal(s: &str) -> R<(String, i64)> {
+    let (sig, exp) = s.split_once(['e', 'E']).unwrap_or((s, "0"));
+    let exp = exp.parse::<i32>().map_err(|_| "数字指数过大")? as i64;
+    let (integer, fraction) = sig.split_once('.').unwrap_or((sig, ""));
+    let digits = format!("{integer}{fraction}");
+    let digits = digits.trim_start_matches('-').trim_start_matches('0');
+    if digits.is_empty() {
+        return Ok((String::new(), 0));
+    }
+    let trimmed = digits.trim_end_matches('0');
+    Ok((
+        trimmed.to_string(),
+        exp - fraction.len() as i64 + (digits.len() - trimmed.len()) as i64,
+    ))
 }
 pub struct Table(
     Vec<u64>,

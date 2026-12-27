@@ -38,6 +38,7 @@ struct Slot {
     doc: Option<Arc<Doc>>,
 }
 pub struct Store {
+    dbf: crate::dbf::Dbf,
     dir: PathBuf,
     slots: Mutex<HashMap<String, Slot>>,
 }
@@ -51,6 +52,7 @@ impl Store {
     pub fn new(dir: PathBuf) -> std::io::Result<Self> {
         fs::create_dir_all(&dir)?;
         Ok(Self {
+            dbf: crate::dbf::Dbf::new(dir.clone()),
             dir,
             slots: Mutex::default(),
         })
@@ -74,6 +76,9 @@ impl Store {
         Ok(last)
     }
     pub fn request(&self, m: &str, p: &Value) -> R<Value> {
+        if m.starts_with("dbf/") || m.starts_with("connection/") {
+            return self.dbf.request(m, p);
+        }
         if m == "cr/list" {
             let mut names = std::collections::BTreeSet::new();
             for item in fs::read_dir(&self.dir).map_err(io)? {
@@ -92,6 +97,32 @@ impl Store {
         }
         let name = p["name"].as_str().ok_or("未指定文档")?;
         let kind = valid_kind(name).ok_or("未知文档")?;
+        if m == "cr/filter" {
+            let rev = num(p, "rev")?;
+            let target = p["target"].as_str().ok_or("缺少结果页签")?;
+            if kind != "json"
+                || valid_kind(target) != Some("json")
+                || target == name
+                || rev == 0
+                || self.latest(name)? != rev
+            {
+                return Err("请先保存当前 JSON 版本".into());
+            }
+            let input = fs::read_to_string(self.path(name, rev)).map_err(io)?;
+            let output = crate::filter::evaluate(&input, p["code"].as_str().ok_or("请输入脚本")?)?;
+            if self.latest(name)? != rev {
+                return Err("源文档已变化，请重新筛选".into());
+            }
+            let mut f = tempfile::NamedTempFile::new_in(&self.dir).map_err(io)?;
+            f.write_all(output.as_bytes()).map_err(io)?;
+            f.as_file().sync_all().map_err(io)?;
+            if self.latest(target)? != 0 {
+                return Err("结果页签已存在".into());
+            }
+            f.persist_noclobber(self.path(target, 1))
+                .map_err(|e| io(e.error))?;
+            return Ok(json!({"rev":1,"size":output.len()}));
+        }
         // DBX can dispose the workbench before a multi-message save completes.
         // Use a single RPC for small drafts, with the same commit rules as uploads.
         if m == "cr/checkpoint" {
@@ -122,6 +153,27 @@ impl Store {
             * 1024;
         let mut slots = self.slots.lock().map_err(|_| "服务异常")?;
         let slot = slots.entry(name.into()).or_default();
+        if m == "cr/delete" {
+            let rev = num(p, "rev")?;
+            if rev == 0 || self.latest(name)? != rev || p["confirm"] != name {
+                return Err("草稿版本已变化，请重新确认".into());
+            }
+            if slot.pending.is_some() || slot.doc.is_some() || slot.export.is_some() {
+                return Err("草稿仍在使用，请先关闭".into());
+            }
+            // Remove older snapshots first so a failed deletion cannot expose
+            // an older revision as the current document.
+            if rev > 1 {
+                match fs::remove_file(self.path(name, rev - 1)) {
+                    Ok(()) => {}
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(e) => return Err(io(e)),
+                }
+            }
+            fs::remove_file(self.path(name, rev)).map_err(io)?;
+            slots.remove(name);
+            return Ok(json!(true));
+        }
         if m == "cr/release" {
             if slot.pending.is_some() {
                 return Err("文档仍在保存".into());

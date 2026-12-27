@@ -311,7 +311,9 @@
         function step(budgetMs) {
             // 取消之后立刻停：不能「点了取消还接着扫完」——那等于没取消
             if (finished || fatal || aborted) return 'done';
-            var deadline = (budgetMs >= 1e9) ? Infinity : nowMs() + Math.max(1, budgetMs);
+            // Respect sub-millisecond budgets on high-resolution clocks. The
+            // 1024-token polling interval still guarantees forward progress.
+            var deadline = (budgetMs >= 1e9) ? Infinity : nowMs() + Math.max(0.01, budgetMs);
             var tick = 0;
 
             while (i < len && !error) {

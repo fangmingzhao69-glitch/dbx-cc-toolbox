@@ -66,6 +66,14 @@ try{
   const winner=writes[0].status==='fulfilled'?51:52
   await verify(a,key(4),sample(winner))
   await verify(b,key(4),sample(winner))
+  await a.invoke('cr/release',{name:key(4)})
+  const removal={name:key(4),rev:2,confirm:key(4)}
+  await assert.rejects(a.invoke('cr/delete',{...removal,confirm:'wrong'}))
+  await assert.rejects(a.invoke('cr/delete',{...removal,rev:1}))
+  await verify(a,key(4),sample(winner))
+  await a.invoke('cr/delete',removal)
+  assert.equal((await a.invoke('cr/info',{name:key(4)})).rev,0)
+  await verify(a,key(5),sample(5))
   console.log('PASS: 50 drafts, 21/64 MiB interrupted commits, UTF-8 chunk boundaries, two-process collision and invalid names')
 }finally{
   await Promise.all([...sessions].map(s=>s.close()))

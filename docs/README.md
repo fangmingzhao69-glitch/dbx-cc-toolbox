@@ -5,6 +5,7 @@
 - [Rust 后端与统一工作台](route-cr-architecture.md)
 - [实施方案与验收清单](route-cr-implementation.md)
 - [首批样机与验收记录](route-cr-progress.md)
+- [C2 数据工具迁移与兼容说明](route-cr-c2.md)
 
 ## 当前开发与维护
 

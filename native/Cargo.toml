@@ -1,6 +1,6 @@
 [package]
 name = "cc-toolbox"
-version = "0.3.0-alpha.3"
+version = "0.3.0-alpha.4"
 edition = "2024"
 publish = false
 
@@ -14,6 +14,7 @@ csv = "1"
 base64 = "0.22"
 tempfile = "3"
 encoding_rs = "0.8.35"
+rquickjs = { version = "0.11", default-features = false, features = ["std"] }
 
 [profile.release]
 strip = true

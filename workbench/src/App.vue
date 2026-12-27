@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {onMounted,ref,shallowReactive} from 'vue'
 import Workspace from './Workspace.vue'
+import {createDataTools,dataTools,type ToolId} from './data-tools'
 import {host,rpc,upload,contextText} from './host'
 
 const tools={json:'JSON 解析',csv:'CSV 预览',split:'拆分编辑器'}
@@ -9,8 +10,54 @@ type Tab={tool:Tool,id:string,title:string}
 const tabs=ref<Tab[]>([])
 const active=ref('')
 const current=ref<Tool>('json')
+const surface=ref<HTMLElement>()
+const extra=ref<ToolId>()
+const picker=ref<HTMLDetailsElement>()
+const search=ref('')
+let suite:ReturnType<typeof createDataTools>|undefined
+let activeGridSource=''
+async function openTool(id:string,payload?:unknown){
+  if(picker.value)picker.value.open=false
+  search.value=''
+  if(id==='json'||id==='csv'||id==='split'){select(id);return}
+  if(!Object.hasOwn(dataTools,id)||!surface.value)return
+  const tool=id as ToolId
+  if(tool==='jsonworkbench'&&payload)activeGridSource=active.value
+  extra.value=tool
+  note.value=''
+  suite??=createDataTools(surface.value,msg=>note.value=msg,openTool,file=>{
+    const source=panels.get(activeGridSource)
+    if(source&&source.canApplyGrid()){
+      const tab=tabs.value.find(t=>t.id===activeGridSource)
+      if(tab){focus(tab);void source.applyGrid(file.text);return}
+    }
+    receive({json:file.text},true)
+  })
+  try{await suite.open(tool,payload)}
+  catch(e){note.value='打开工具失败：'+String(e)}
+}
 const mounted=ref<string[]>([])
 const archived=ref<Tab[]>([])
+const deletion=ref<{id:string,title:string,parts:{name:string,rev:number}[]}>()
+async function confirmDelete(t:Tab){
+  try{
+    if(tabs.value.some(v=>v.id===t.id))throw Error('请先关闭页签')
+    const names=t.tool==='split'?['left','right'].map(k=>k+t.id.slice(5)):[t.id]
+    const parts=await Promise.all(names.map(async name=>({name,rev:(await rpc('info',name)).rev})))
+    deletion.value={id:t.id,title:t.title,parts:parts.filter(p=>p.rev>0)}
+  }catch(e){note.value=String(e)}
+}
+async function deleteDraft(){
+  const choice=deletion.value
+  deletion.value=undefined
+  if(!choice||tabs.value.some(t=>t.id===choice.id))return
+  try{
+    for(const p of choice.parts)await rpc('delete',p.name,{rev:p.rev,confirm:p.name})
+    archived.value=archived.value.filter(t=>t.id!==choice.id)
+    note.value='已删除所选草稿，外部文件未改动'
+    await Promise.all(['cr-view-','cr-ratio-'].map(k=>host?.storage?.delete(k+choice.id)))
+  }catch(e){note.value=String(e)}
+}
 const panels=shallowReactive(new Map<string,InstanceType<typeof Workspace>>())
 const note=ref('')
 const started=ref(false)
@@ -28,6 +75,9 @@ function remember(){
 }
 let writes=Promise.resolve()
 function focus(tab:Tab){
+  deletion.value=undefined
+  suite?.hide()
+  extra.value=undefined
   note.value=''
   active.value=tab.id
   current.value=tab.tool
@@ -86,6 +136,13 @@ async function recover(){
 let pendingContext=Promise.resolve()
 let previous:string|undefined
 function receive(data:unknown,initial=false){
+  if(data&&typeof data==='object'&&'connectionId' in data&&(
+    ('providerId' in data&&data.providerId==='com.cctoolbox.jsongrid.preview.dbf')||
+    ('connectionType' in data&&data.connectionType==='cc-dbf-preview')
+  )){
+    void openTool('dbfstudio',data)
+    return
+  }
   const currentId=active.value
   pendingContext=pendingContext.then(async()=>{
     const text=contextText(data)
@@ -105,12 +162,17 @@ function receive(data:unknown,initial=false){
 async function flushAll(){
   await pendingContext
   await Promise.all([...panels.values()].map(p=>p.flush()))
+  await suite?.dispose()
   await writes
 }
 onMounted(async()=>{
   let old:unknown
   try{
     await host?.ready
+    void Promise.all([host?.storage?.get('cc-toolbox-theme'),host?.storage?.get('cc-toolbox-zoom')]).then(([theme,zoom])=>{
+      document.documentElement.dataset.theme=theme==='dark'?'dark':'light'
+      if(Number(zoom)>=.85&&Number(zoom)<=1.35)document.body.style.zoom=String(zoom)
+    }).catch(()=>{})
     const [list,tool]=await Promise.all([host?.storage?.get('cr-tabs'),host?.storage?.get('cr-tool')])
     old=tool
     const session=JSON.parse(String(list||'{}'))
@@ -129,14 +191,23 @@ onMounted(async()=>{
   window.addEventListener('pagehide',()=>{void flushAll().catch(()=>{})})
   window.addEventListener('keydown',e=>{
     if(!e.ctrlKey||e.altKey)return
+    if(e.shiftKey&&e.key.toLowerCase()==='k'&&picker.value){e.preventDefault();picker.value.open=true;document.getElementById('tool-search')?.focus();return}
+    if(extra.value)return
     if(e.key.toLowerCase()==='s'){e.preventDefault();void panels.get(active.value)?.submit()}
   })
 })
 </script>
 <template>
-<main>
+<main :class="{extended:extra}">
 <header><strong>CC 工具箱</strong><small>C-R 预览</small>
-  <button v-for="(title,key) in tools" :key="key" :disabled="!started" :class="{chosen:key===current}" @click="select(key)">{{title}}</button>
+  <button v-for="(title,key) in tools" :key="key" :disabled="!started" :class="{chosen:!extra&&key===current}" @click="select(key)">{{title}}</button>
+  <details ref="picker" @keydown.esc="picker!.open=false">
+    <summary>{{extra?dataTools[extra]:'更多工具'}} ▾</summary>
+    <div class="tool-list">
+      <input id="tool-search" v-model="search" placeholder="查找工具　Ctrl+Shift+K" @keydown.esc="picker!.open=false">
+      <button v-for="(title,id) in dataTools" :key="id" :data-tool="id" v-show="(title+id).toLowerCase().includes(search.trim().toLowerCase())" :class="{chosen:extra===id}" @click="openTool(id)">{{title}}</button>
+    </div>
+  </details>
 </header>
 <div class="tabs">
   <div v-for="tab in tabs" :key="tab.id" class="tab">
@@ -147,15 +218,26 @@ onMounted(async()=>{
   <button @click="archived.length?archived=[]:recover()">恢复草稿</button>
 </div>
 <div v-if="note||archived.length" role="alert">{{note}}
-  <button v-for="t in archived" :key="t.id" @click="add(t.tool,t);archived=[]">{{t.title}}</button>
+  <div v-if="deletion">
+    确认永久删除「{{deletion.title}}」及其历史草稿？{{deletion.id.startsWith('split')?'包含左右两侧。':''}}
+    <button @click="deletion=undefined">取消</button>
+    <button class="remove-confirm" @click="deleteDraft">确认删除</button>
+  </div>
+  <template v-else>
+    <div v-for="t in archived" :key="t.id" class="draft">
+      <button @click="add(t.tool,t);archived=[]">{{t.title}}</button>
+      <button class="remove-draft" @click="confirmDelete(t)">删除草稿</button>
+    </div>
+  </template>
 </div>
 <template v-for="t in tabs" :key="t.id">
   <KeepAlive v-if="mounted.includes(t.id)">
     <Workspace v-if="t.id===active" :key="t.id" :tool="t.tool" :tab="t.id"
       :ref="p=>{if(p)panels.set(t.id,p as InstanceType<typeof Workspace>)}"
-      @removed="panels.delete(t.id)" @idle="trim" />
+      @grid="file=>openTool('jsonworkbench',file)" @result="id=>add('json',{id,tool:'json',title:'筛选结果 '+id.slice(-4)})" @removed="panels.delete(t.id)" @idle="trim" />
   </KeepAlive>
 </template>
+<div ref="surface" id="data-tools" v-show="!!extra"></div>
 </main>
 </template>
 <style>
@@ -163,4 +245,13 @@ onMounted(async()=>{
 .tabs{overflow:auto;flex-shrink:0;padding-bottom:3px}
 .tab{gap:0}.tab button{border-radius:0}.tabs .new{margin-left:auto}
 [role=alert]{max-height:100px;overflow:auto}
+.draft{display:inline-flex;margin:4px}
+.remove-draft,.remove-confirm{color:light-dark(#aa2525,#ff9696)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+#data-tools{flex:1;display:flex;min-height:0;min-width:0}
+.extended>section,.extended>article,.extended>span[role=status]{display:none}
+summary{cursor:pointer;color:var(--green);list-style:none;white-space:nowrap;padding:6px 10px}
+.tool-list{position:fixed;z-index:50;left:clamp(12px,calc(100vw - 338px),365px);top:54px;max-width:calc(100vw - 24px);max-height:75vh;overflow:auto;display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:12px;border-radius:8px;border:1px solid var(--line);background:Canvas;box-shadow:0 5px 22px #0002}
+#tool-search{grid-column:1/-1;padding:8px;border:1px solid var(--line);border-radius:5px}
 </style>

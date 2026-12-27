@@ -9,10 +9,14 @@ process.env.CC_JSON_SIDECAR_EXE ??= fileURLToPath(new URL('./bin/win-x64/cc-invo
 const sidecar = await startSidecar();
 try {
   const { invoke, directory } = sidecar;
-  const init = await invoke('plugin/initialize');
+  const init = await invoke('plugin/initialize',{host:{protocolVersions:[1]}});
   assert.ok(init.capabilities.includes('dbf/info'));
-  assert.ok(init.capabilities.includes('invoice/preview'));
-  assert.equal((await invoke('invoice/version')).version, init.plugin.version);
+  if(init.plugin.id==='com.cctoolbox.jsongrid.preview'){
+    assert.ok(init.capabilities.includes('cr/page'));
+  }else{
+    assert.ok(init.capabilities.includes('invoice/preview'));
+    assert.equal((await invoke('invoice/version')).version, init.plugin.version);
+  }
   const runtime = {};
   installSamples(runtime);
   const sample = Buffer.from(runtime.DBF_SAMPLES['S68.DBF'].b64, 'base64');
@@ -27,7 +31,7 @@ try {
 
   const connectionId = 'dbf-test';
   const connect = config => ({
-    provider: { id: 'com.cctoolbox.jsongrid.dbf', database_type: 'cc-dbf' },
+    provider: { id: init.plugin.id+'.dbf', database_type: init.plugin.id.endsWith('.preview')?'cc-dbf-preview':'cc-dbf' },
     connection: { id: connectionId, external_config: config },
   });
   const single = connect({ source: 'file', file });
@@ -70,8 +74,13 @@ try {
   assert.equal((await invoke('dbf/write-commit', { token: update.token })).success, true);
   assert.deepEqual(await fs.readFile(file + '.bak'), other);
   const discarded = await begin();
+  await invoke('connection/connect',single);
+  assert.equal((await invoke('dbf/info',{connectionId})).allowWrite,false);
+  await assert.rejects(invoke('dbf/write-commit',{token:discarded.token}),/会话/);
+  await invoke('connection/connect',folder);
+  const disconnection = await begin();
   await invoke('connection/disconnect', folder);
-  await assert.rejects(invoke('dbf/write-commit', { token: discarded.token }), /会话/);
+  await assert.rejects(invoke('dbf/write-commit', { token: disconnection.token }), /会话/);
   await assert.rejects(invoke('dbf/info', { connectionId }), /重新打开/);
   assert.equal((await fs.readdir(directory)).filter(entry => entry.endsWith('.tmp')).length, 0);
   console.log('PASS DBF sidecar single file, memo, folder, read-only, complete writes, backup replacement and disconnect');

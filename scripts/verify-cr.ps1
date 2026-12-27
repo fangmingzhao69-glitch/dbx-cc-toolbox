@@ -11,15 +11,25 @@ try {
     if ($LASTEXITCODE) { throw 'Rust 编译失败' }
     npm --prefix workbench run build
     if ($LASTEXITCODE) { throw '工作台构建失败' }
-    foreach ($script in 'scripts/package-cr.mjs','test-cr.mjs','test-cr-large.mjs','test-cr-recovery.mjs') {
+    foreach ($script in 'scripts/package-cr.mjs','test-cr.mjs','test-cr-large.mjs','test-cr-recovery.mjs','test-cr-filter.mjs','test-cr-tools.mjs') {
         node $script
         if ($LASTEXITCODE) { throw "$script 失败" }
     }
+    $previousBinary=$env:CC_JSON_SIDECAR_EXE
+    try {
+        $env:CC_JSON_SIDECAR_EXE=(Resolve-Path native/target/release/cc-toolbox.exe).Path
+        node test-dbf-sidecar.mjs
+        if ($LASTEXITCODE) {throw 'Rust DBF regression failed'}
+    } finally { $env:CC_JSON_SIDECAR_EXE=$previousBinary }
+    node scripts/package-cr.mjs --compat
+    if ($LASTEXITCODE) { throw 'Compatibility package failed' }
     if ($WithRuntime) {
         & $cargo build --locked --release --manifest-path native/Cargo.toml --features framed --target-dir dist/cr-framed
         if ($LASTEXITCODE) { throw 'Framed build failed' }
         node scripts/package-cr.mjs --framed
         if ($LASTEXITCODE) { throw 'Framed packaging failed' }
+        node scripts/package-cr.mjs --framed --compat
+        if ($LASTEXITCODE) { throw 'Framed compatibility packaging failed' }
         & "$PSScriptRoot/test-cr-runtime.ps1"
         foreach($v in '0.6.23','0.6.84-beta.20261221.2'){
             if(Test-Path "dist/dbx-$v/crates/dbx-plugin-runtime/Cargo.toml"){

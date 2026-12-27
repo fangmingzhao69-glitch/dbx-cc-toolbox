@@ -75,7 +75,7 @@ try{
   await frame.click('th button');await idle()
   assert.deepEqual(await frame.$$eval('td',els=>els.map(el=>el.textContent)),['2','3'])
   await tab(2)
-  await frame.$eval('input',el=>{
+  await frame.$eval('input[type=file]',el=>{
     const dt=new DataTransfer()
     dt.items.add(new File(['a,b\n'+'测试,1\n'.repeat(12000)+'末,2'], 'sample.csv'))
     el.files=dt.files

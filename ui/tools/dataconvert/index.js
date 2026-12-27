@@ -39,7 +39,8 @@ export default function mountDataConverter(ctx, panel) {
     },
     'file.write'(id, offset, chunk) {
       requireHandle(id, 'save');
-      return ft.write(id, offset, chunk);
+      const bytes = chunk instanceof Uint8Array ? chunk.slice().buffer : chunk;
+      return ft.write(id, offset, bytes);
     },
     async 'file.finish'(id) {
       requireHandle(id, 'save');

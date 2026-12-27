@@ -3,7 +3,29 @@ import {ref,reactive,onMounted,onBeforeUnmount,onDeactivated,shallowRef,nextTick
 import {host,rpc as invoke,restore,upload,type Name} from './host'
 import {download,exportCsv} from './export'
 const props=defineProps<{tool:'json'|'split'|'csv',tab:string}>()
-const emit=defineEmits(['removed','idle'])
+const emit=defineEmits<{removed:[],idle:[],grid:[file:{text:string,name:string}],result:[name:string]}>()
+const filterVisible=ref(false)
+const filterCode=ref('return _.filter(data, row => row != null)')
+async function filterJson(){
+  if(dirty.size)await flush()
+  await run(async()=>{
+    if(!rev.json)throw Error('请先输入 JSON')
+    const target='json_'+Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>b.toString(16).padStart(2,'0')).join('')
+    status.value='正在筛选…'
+    await rpc('filter','json',{target,rev:rev.json,code:filterCode.value})
+    status.value='已生成独立结果'
+    emit('result',target)
+  })
+}
+function csvFromJson(){
+  return run(async()=>{
+    const {parseDocument,csvDocument}=await import(/* @vite-ignore */new URL(/* @vite-ignore */'../js/json-document.js',import.meta.url).href)
+    const text=browse.value?(await restore(key('json'))).text:docs.json
+    const output=new Blob(['\uFEFF',csvDocument(parseDocument(text))])
+    const ok=await download('JSON.csv','text/csv',output.size,async off=>new Uint8Array(await output.slice(off,off+65536).arrayBuffer()),controller!.signal,n=>progress.value=n)
+    status.value=ok?'已导出 CSV':'已取消'
+  })
+}
 const active=ref(props.tool)
 const suffix=props.tab.slice(props.tool.length)
 const key=(name:Name)=>name+suffix
@@ -346,7 +368,25 @@ function enableMirror(){
   mirror.value=true
   change('left')
 }
-defineExpose({busy,dirty,flush,submit})
+let sentRevision=-1
+function openGrid(){
+  void run(async()=>{
+    const text=browse.value?(await restore(key('json'))).text:docs.json
+    sentRevision=rev.json
+    emit('grid',{name:'JSON',text})
+  })
+}
+function canApplyGrid(){return props.tool==='json'&&!busy.value&&!dirty.size&&rev.json===sentRevision}
+async function applyGrid(text:string){
+  if(!canApplyGrid())return
+  if(browse.value)await openSource()
+  checkpoint()
+  docs.json=text
+  change('json')
+  await submit()
+  sentRevision=rev.json
+}
+defineExpose({busy,dirty,flush,submit,canApplyGrid,applyGrid})
 function pick(e:Event,name:Name='csv'){
   const input=e.target as HTMLInputElement
   const file=input.files?.[0]
@@ -389,6 +429,9 @@ function drag(e:PointerEvent){
     <template v-if="active==='json'">
       <button :disabled="busy" @click="history()">撤销</button>
       <button :disabled="busy" @click="history(true)">重做</button>
+      <button class="edit-grid" :disabled="busy" @click="openGrid">网格编辑</button>
+      <button class="show-filter" @click="filterVisible=!filterVisible">高级筛选</button>
+      <button class="json-csv" :disabled="busy" @click="csvFromJson">导出 CSV</button>
     </template>
     <button class="download" :disabled="busy||(active==='csv'&&!rev.csv)" @click="exportData()">{{active==='csv'?'导出全部':active==='split'?'导出左侧':'导出原文'}}</button>
     <button v-if="active==='split'||(active==='csv'&&hits)" class="filtered" :disabled="busy" @click="exportData(true)">{{active==='split'?'导出右侧':'导出匹配'}}</button>
@@ -396,6 +439,10 @@ function drag(e:PointerEvent){
     <button v-if="confirming" @click="confirming=false">保留两侧</button>
     <label v-if="active==='split'"><input type="checkbox" v-model="scrollSync">同步滚动</label>
     <button v-if="busy" class="cancel" @click="cancel">取消 {{progress}}%</button>
+  </section>
+  <section v-if="filterVisible" class="filter-bar">
+    <textarea aria-label="JavaScript 筛选脚本" spellcheck="false" v-model="filterCode" rows="2"/>
+    <button :disabled="busy" class="run-filter" @click="filterJson">在新页签显示结果</button>
   </section>
   <span role="status">{{status}}</span>
   <article ref="panel" :style="{gridTemplateColumns:active==='csv'?'1fr':ratio[active]+'% 8px minmax(0,1fr)'}">
@@ -457,6 +504,7 @@ td,th{text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;min-width:75px
 th{color:var(--green);font-weight:500}tr:hover{background:color-mix(in srgb,var(--green) 7%,transparent)}
 thead th{position:sticky;top:0;background:Canvas;z-index:1}
 .cancel{order:-1;position:sticky;left:0;background:Canvas}
+.filter-bar textarea{flex:1}
 .open-file{position:relative;color:var(--green);padding:6px;border:1px solid var(--line);border-radius:5px;overflow:hidden}
 .open-file input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
 .open-file:focus-within{outline:2px solid var(--green)}

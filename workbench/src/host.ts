@@ -11,7 +11,7 @@ type Host = {
     finish(id:string):Promise<unknown>
     cancel(id:string):Promise<void>
   }
-  storage?:{get(k:string):Promise<unknown>,set(k:string,v:string):Promise<void>}
+  storage?:{delete(k:string):Promise<void>;get(k:string):Promise<unknown>,set(k:string,v:string):Promise<void>}
 }
 export const host = (window as Window & {dbxPlugin?:Host}).dbxPlugin
 export type Name = 'json'|'csv'|'left'|'right'

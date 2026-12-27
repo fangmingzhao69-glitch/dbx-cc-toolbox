@@ -7,7 +7,7 @@ type Host = {
   saveFile?:(meta:{fileName:string,contentType:string},data:Uint8Array)=>Promise<unknown>
   fileTransfer?:{
     beginSave(meta:{name:string,contentType:string,size:number}):Promise<{handleId:string,chunkBytes:number}|null>
-    write(id:string,offset:number,bytes:Uint8Array):Promise<{written:number}>
+    write(id:string,offset:number,bytes:ArrayBuffer):Promise<{written:number}>
     finish(id:string):Promise<unknown>
     cancel(id:string):Promise<void>
   }

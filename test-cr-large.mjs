@@ -65,5 +65,21 @@ try {
     assert.equal(count,expected)
     console.log({query,count,elapsedMs:time()-start})
   }
-  console.log('Dense JSON, 21/64 MiB readback, invalid save and million-row CSV passed')
+  const block=Buffer.alloc(65536,97)
+  block[0]=34
+  block[2]=10
+  block[65531]=34
+  block.write(',z\r\n',65532)
+  const upload={name:'csv',rev:1,id:988,size:256*1024**2}
+  await assert.rejects(side.invoke('cr/begin',{...upload,size:upload.size+1}))
+  await side.invoke('cr/begin',upload)
+  const data=block.toString('base64')
+  for(let offset=0;offset<upload.size;offset+=block.length){
+    assert.equal(await side.invoke('cr/chunk',{...upload,offset,data}),offset+block.length)
+  }
+  const current=await side.invoke('cr/commit',upload)
+  const end=await side.invoke('cr/page',{name:'csv',rev:current.rev,offset:4095})
+  assert.equal(end.total,4096)
+  assert.equal(end.rows[0][1],'z')
+  console.log('Dense JSON, 21/64 MiB readback, invalid save, million-row export and 256 MiB CSV passed')
 } finally {await side.close()}

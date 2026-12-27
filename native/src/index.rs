@@ -323,7 +323,12 @@ impl Tree {
         Ok(json!({"rows":rows,"total":total,"nodes":self.0.len(),"grid":grid}))
     }
 }
-pub struct Table(Vec<u64>);
+pub struct Table(
+    Vec<u64>,
+    usize,
+    &'static str,
+    Option<tempfile::NamedTempFile>,
+);
 pub fn preview_csv(input: impl std::io::Read) -> R<Value> {
     // Keep one record in reserve because the last record may span chunks.
     let mut rows = vec![];
@@ -332,6 +337,12 @@ pub fn preview_csv(input: impl std::io::Read) -> R<Value> {
     while let Some(Ok(row)) = iter.next() {
         if iter.peek().is_none() || rows.len() >= 100 {
             break;
+        }
+        if row
+            .iter()
+            .any(|s| s.contains(&0) || std::str::from_utf8(s).is_err())
+        {
+            return Ok(json!({"rows":[],"total":0,"offset":0}));
         }
         let cells = row
             .iter()
@@ -425,6 +436,69 @@ fn reader<T: std::io::Read>(bytes: T) -> csv::Reader<T> {
         .from_reader(bytes)
 }
 impl Table {
+    pub fn source(&self, path: std::path::PathBuf) -> R<std::fs::File> {
+        match &self.3 {
+            Some(temp) => temp.reopen(),
+            None => std::fs::File::open(path),
+        }
+        .map_err(|e| e.to_string())
+    }
+    pub fn open(
+        mut input: impl std::io::Read + std::io::Seek,
+        dir: &std::path::Path,
+        cancel: &AtomicBool,
+    ) -> R<Self> {
+        use encoding_rs::{DecoderResult, GB18030, UTF_16BE, UTF_16LE};
+        use std::io::{Seek, Write};
+        let mut bom = [0; 3];
+        input.read(&mut bom).map_err(|e| e.to_string())?;
+        input.rewind().map_err(|e| e.to_string())?;
+        let enc = if bom.starts_with(&[255, 254]) {
+            UTF_16LE
+        } else if bom.starts_with(&[254, 255]) {
+            UTF_16BE
+        } else {
+            match Self::parse(&mut input, cancel) {
+                Ok(t) => return Ok(t),
+                Err(e) if e == "非 UTF-8" && bom != [239, 187, 191] => {}
+                Err(e) => return Err(e),
+            }
+            input.rewind().map_err(|e| e.to_string())?;
+            GB18030
+        };
+        let mut file = tempfile::NamedTempFile::new_in(dir).map_err(|e| e.to_string())?;
+        let mut decoder = enc.new_decoder_with_bom_removal();
+        let mut buf = vec![0; 65536];
+        let mut out = vec![0; 65536];
+        loop {
+            if cancel.load(Ordering::Relaxed) {
+                return Err("已取消".into());
+            }
+            let n = input.read(&mut buf).map_err(|e| e.to_string())?;
+            let mut pos = 0;
+            loop {
+                let (result, read, written) =
+                    decoder.decode_to_utf8_without_replacement(&buf[pos..n], &mut out, n == 0);
+                file.write_all(&out[..written]).map_err(|e| e.to_string())?;
+                pos += read;
+                match result {
+                    DecoderResult::InputEmpty => break,
+                    DecoderResult::OutputFull => continue,
+                    DecoderResult::Malformed(_, _) => {
+                        return Err("文件编码不完整，无法无损解码".into());
+                    }
+                }
+            }
+            if n == 0 {
+                break;
+            }
+        }
+        file.rewind().map_err(|e| e.to_string())?;
+        let mut t = Self::parse(&mut file, cancel)?;
+        t.2 = enc.name();
+        t.3 = Some(file);
+        Ok(t)
+    }
     pub fn search(&self, mut file: std::fs::File, offset: usize, query: &str) -> R<Value> {
         use std::io::Seek;
         if query.is_empty() || query.len() > 4096 {
@@ -454,7 +528,7 @@ impl Table {
         }
         Ok(json!({"hits":hits,"next":next,"total":self.0.len()}))
     }
-    pub fn selected(&self, mut file: std::fs::File, indices: &[Value]) -> R<Value> {
+    pub fn selected(&self, mut file: std::fs::File, indices: &[Value], column: usize) -> R<Value> {
         use std::io::Seek;
         if indices.len() > 100 {
             return Err("请求行数过多".into());
@@ -472,18 +546,24 @@ impl Table {
                 .map_err(|e| e.to_string())?;
             rows.push(
                 rec.iter()
+                    .skip(column)
                     .take(50)
                     .map(|v| preview(v, 48))
                     .collect::<Vec<_>>(),
             )
         }
-        Ok(json!({"rows":rows}))
+        Ok(json!({"rows":rows,"columns":self.1,"encoding":self.2}))
     }
     pub fn parse(s: impl std::io::Read, cancel: &AtomicBool) -> R<Self> {
         let mut pos = vec![];
+        let mut columns = 0;
         let mut r = reader(s);
         let mut rec = csv::StringRecord::new();
-        while r.read_record(&mut rec).map_err(|e| e.to_string())? {
+        while r.read_record(&mut rec).map_err(|e| match e.kind() {
+            csv::ErrorKind::Utf8 { .. } => "非 UTF-8".to_string(),
+            _ => e.to_string(),
+        })? {
+            columns = columns.max(rec.len());
             if cancel.load(Ordering::Relaxed) {
                 return Err("已取消".into());
             }
@@ -492,9 +572,14 @@ impl Table {
             }
             pos.push(rec.position().unwrap().byte());
         }
-        Ok(Self(pos))
+        Ok(Self(pos, columns, "UTF-8", None))
     }
-    pub fn page(&self, mut s: impl std::io::Read + std::io::Seek, offset: usize) -> R<Value> {
+    pub fn page(
+        &self,
+        mut s: impl std::io::Read + std::io::Seek,
+        offset: usize,
+        column: usize,
+    ) -> R<Value> {
         let mut rows = vec![];
         if let Some(start) = self.0.get(offset) {
             s.seek(std::io::SeekFrom::Start(*start))
@@ -503,13 +588,14 @@ impl Table {
                 let rec = record.map_err(|e| e.to_string())?;
                 rows.push(
                     rec.iter()
+                        .skip(column)
                         .take(50)
                         .map(|v| preview(v, 48))
                         .collect::<Vec<_>>(),
                 )
             }
         }
-        Ok(json!({"rows":rows,"total":self.0.len()}))
+        Ok(json!({"rows":rows,"total":self.0.len(),"columns":self.1,"encoding":self.2}))
     }
 }
 #[cfg(test)]
@@ -568,11 +654,38 @@ mod tests {
         assert_eq!(body[0][2][2], 1);
     }
     #[test]
+    fn encoded_wide_csv() {
+        let dir = tempfile::tempdir().unwrap();
+        let text = format!("{}\"中文\n内容\",末尾", "值,".repeat(50));
+        let gb = encoding_rs::GB18030.encode(&text).0.into_owned();
+        let utf16: Vec<_> = std::iter::once(0xfeff)
+            .chain(text.encode_utf16())
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        for bytes in [gb, utf16] {
+            let t = Table::open(
+                std::io::Cursor::new(bytes),
+                dir.path(),
+                &AtomicBool::new(false),
+            )
+            .unwrap();
+            let open = || t.source(dir.path().join("unused")).unwrap();
+            let page = t.page(open(), 0, 50).unwrap();
+            assert_eq!(page["columns"], 52);
+            assert_eq!(page["rows"][0], json!(["中文\n内容", "末尾"]));
+            assert_eq!(t.search(open(), 0, "内容").unwrap()["hits"], json!([0]));
+            assert_eq!(
+                t.selected(open(), &[json!(0)], 50).unwrap()["rows"],
+                page["rows"]
+            );
+        }
+    }
+    #[test]
     fn multiline() {
         let s = "a,b\r\n\"x\ny\",1\r\n末,2";
         let t = Table::parse(s.as_bytes(), &AtomicBool::new(false)).unwrap();
         assert_eq!(
-            t.page(std::io::Cursor::new(s), 1).unwrap()["rows"],
+            t.page(std::io::Cursor::new(s), 1, 0).unwrap()["rows"],
             json!([["x\ny", "1"], ["末", "2"]])
         );
     }

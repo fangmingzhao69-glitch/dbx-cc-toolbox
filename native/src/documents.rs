@@ -92,6 +92,28 @@ impl Store {
         }
         let name = p["name"].as_str().ok_or("未指定文档")?;
         let kind = valid_kind(name).ok_or("未知文档")?;
+        // DBX can dispose the workbench before a multi-message save completes.
+        // Use a single RPC for small drafts, with the same commit rules as uploads.
+        if m == "cr/checkpoint" {
+            let text = p["text"]
+                .as_str()
+                .filter(|s| s.len() <= CHUNK && kind != "csv")
+                .ok_or("草稿超过单块限制")?;
+            let mut data = json!({"name":name,"id":num(p,"id")?,"rev":num(p,"rev")?,"size":text.len(),"raw":true});
+            self.request("cr/begin", &data)?;
+            let result = (|| {
+                if !text.is_empty() {
+                    data["offset"] = json!(0);
+                    data["data"] = json!(STANDARD.encode(text));
+                    self.request("cr/chunk", &data)?;
+                }
+                self.request("cr/commit", &data)
+            })();
+            if result.is_err() {
+                let _ = self.request("cr/cancel", &data);
+            }
+            return result;
+        }
         let limit = match kind {
             "json" | "left" | "right" => 64,
             "csv" => 256,
@@ -135,7 +157,11 @@ impl Store {
                     }
                     Data::Json(index::Tree::parse(&text, &AtomicBool::new(false))?)
                 }
-                "csv" => Data::Csv(index::Table::parse(file, &AtomicBool::new(false))?),
+                "csv" => Data::Csv(index::Table::open(
+                    file,
+                    &self.dir,
+                    &AtomicBool::new(false),
+                )?),
                 _ => return Err("无需索引".into()),
             };
             let mut slots = self.slots.lock().map_err(|_| "服务异常")?;
@@ -191,21 +217,20 @@ impl Store {
                 return Err("非 JSON 文档".into());
             }
             let offset = num(p, "offset")? as usize;
+            let column = p["column"].as_u64().unwrap_or(0) as usize;
             return match &doc.index {
                 Data::Json(t) => t.page(&doc.text, num(p, "node")? as usize, offset),
                 Data::Csv(t) if p["query"].is_string() => t.search(
-                    fs::File::open(self.path(name, doc.rev)).map_err(io)?,
+                    t.source(self.path(name, doc.rev))?,
                     offset,
                     p["query"].as_str().unwrap(),
                 ),
                 Data::Csv(t) if p["indices"].is_array() => t.selected(
-                    fs::File::open(self.path(name, doc.rev)).map_err(io)?,
+                    t.source(self.path(name, doc.rev))?,
                     p["indices"].as_array().unwrap(),
+                    column,
                 ),
-                Data::Csv(t) => t.page(
-                    fs::File::open(self.path(name, doc.rev)).map_err(io)?,
-                    offset,
-                ),
+                Data::Csv(t) => t.page(t.source(self.path(name, doc.rev))?, offset, column),
                 _ => Err("非表格".into()),
             };
         }
@@ -220,13 +245,21 @@ impl Store {
                 .filter(|q| !q.is_empty() && q.len() <= 4096)
                 .ok_or("查询内容无效")?;
             let token = Arc::new(AtomicBool::new(false));
+            let doc = slot
+                .doc
+                .clone()
+                .filter(|d| d.rev == rev)
+                .ok_or("请先打开文件")?;
+            let Data::Csv(table) = &doc.index else {
+                return Err("非 CSV".into());
+            };
             if let Some((_, old, _)) = slot.export.replace((id, token.clone(), None)) {
                 old.store(true, Ordering::Relaxed)
             }
             drop(slots);
             let mut output = tempfile::tempfile_in(&self.dir).map_err(io)?;
             let count = index::filter_csv(
-                fs::File::open(self.path(name, rev)).map_err(io)?,
+                table.source(self.path(name, rev))?,
                 &mut output,
                 query,
                 &token,
@@ -355,7 +388,7 @@ impl Store {
                     }
                 }
                 "json" => Data::Json(index::Tree::parse(&text, &cancel)?),
-                "csv" => Data::Csv(index::Table::parse(&mut file, &cancel)?),
+                "csv" => Data::Csv(index::Table::open(&mut file, &self.dir, &cancel)?),
                 _ => Data::Text,
             };
             let next = rev.checked_add(1).ok_or("版本号溢出")?;
@@ -424,6 +457,27 @@ fn valid_kind(name: &str) -> Option<&str> {
 #[cfg(test)]
 mod failure_tests {
     use super::*;
+    #[test]
+    fn checkpoint_preserves_incomplete_edits_and_checks_utf8_size() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(dir.path().to_owned()).unwrap();
+        let mut p = json!({"name":"json","id":1,"rev":0,"text":"数据😀["});
+        assert_eq!(store.request("cr/checkpoint", &p).unwrap()["rev"], 1);
+        assert_eq!(
+            fs::read_to_string(store.path("json", 1)).unwrap(),
+            "数据😀["
+        );
+        assert!(store.request("cr/checkpoint", &p).is_err());
+        p["rev"] = json!(1);
+        p["text"] = json!("汉".repeat(CHUNK / 3 + 1));
+        assert!(store.request("cr/checkpoint", &p).is_err());
+        p["text"] = json!("");
+        assert_eq!(store.request("cr/checkpoint", &p).unwrap()["rev"], 2);
+        assert_eq!(fs::metadata(store.path("json", 2)).unwrap().len(), 0);
+        p["name"] = json!("csv");
+        p["rev"] = json!(0);
+        assert!(store.request("cr/checkpoint", &p).is_err());
+    }
     #[test]
     fn failed_publish_preserves_previous_version() {
         let dir = tempfile::tempdir().unwrap();

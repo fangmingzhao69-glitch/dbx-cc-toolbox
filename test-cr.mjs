@@ -91,10 +91,28 @@ try{
   assert.equal(downloads.at(-1).toString(),'末,2\n')
   await frame.click('.download');await idle()
   assert.equal(downloads.at(-1).toString(),'a,b\n'+'测试,1\n'.repeat(12000)+'末,2')
+  await frame.evaluate(()=>{
+    window.dbxPlugin.saveFile=undefined
+    window.dbxPlugin.fileTransfer={
+      beginSave:async()=>{window.output=[];return {handleId:'test',chunkBytes:4093}},
+      write:async(_,offset,data)=>{
+        if(!(data instanceof ArrayBuffer)||window.output.length!==offset)throw Error('Expected independent ArrayBuffer')
+        const bytes=new Uint8Array(structuredClone(data,{transfer:[data]}))
+        window.output.push(...bytes)
+        return {written:bytes.length}
+      },
+      finish:async()=>{window.finished=true},cancel:async()=>{window.finished=false}
+    }
+  })
+  await frame.click('.download');await idle()
+  assert.equal(await frame.evaluate(()=>window.finished),true)
+  assert.equal(await frame.evaluate(()=>new TextDecoder().decode(new Uint8Array(window.output))),downloads.at(-1).toString())
   await tab(3)
   await frame.type('textarea[aria-label="右侧正文"]','右侧独立')
   await frame.click('.primary');await idle()
-  assert.equal(Buffer.from(await rpc('read',{name:'right',rev:1,offset:0}),'base64').toString(),'右侧独立')
+  const rightRev=(await rpc('info',{name:'right'})).rev
+  assert.equal(Buffer.from(await rpc('read',{name:'right',rev:rightRev,offset:0}),'base64').toString(),'右侧独立')
+  assert.ok(calls.some(([m])=>m==='cr/checkpoint'))
   const before=calls.filter(([k])=>k==='cr/commit').length
   const divider=await frame.$('.divider')
   const box=await divider.boundingBox()

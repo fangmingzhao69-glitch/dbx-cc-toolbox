@@ -36,8 +36,20 @@ fn main() -> std::io::Result<()> {
     let store = Store::new(std::path::PathBuf::from(data).join("cr-preview/v1"))?;
     PluginServer::new(
         [
-            "info", "read", "begin", "chunk", "commit", "cancel", "page", "release", "export",
-            "reopen", "locate", "list", "preview",
+            "info",
+            "read",
+            "begin",
+            "chunk",
+            "commit",
+            "cancel",
+            "page",
+            "release",
+            "export",
+            "reopen",
+            "locate",
+            "list",
+            "preview",
+            "checkpoint",
         ]
         .iter()
         .fold(

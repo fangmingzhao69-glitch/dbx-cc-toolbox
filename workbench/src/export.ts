@@ -18,9 +18,12 @@ export async function download(name:string,type:string,size:number,read:Read,sig
       if(bytes)bytes.set(chunk,offset)
       else for(let i=0;i<chunk.length;i+=step){
         signal.throwIfAborted()
-        const data=chunk.slice(i,i+step)
+        // DBX 0.6.23 transfers the argument itself. Send a standalone buffer
+        // and capture its size before postMessage detaches it.
+        const data=chunk.slice(i,i+step).buffer
+        const length=data.byteLength
         const result=await transfer!.write(handle!.handleId,offset+i,data)
-        if(result.written!==data.length)throw Error('未完整写入')
+        if(result.written!==length)throw Error('未完整写入')
       }
       offset+=chunk.length
       progress(Math.floor(offset*100/size))

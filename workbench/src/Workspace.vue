@@ -30,6 +30,7 @@ async function compactSource(){
   docs.json=''
 }
 const applied=ref('')
+const column=ref(0)
 const mirror=ref(false)
 const confirming=ref(false)
 const streaming=ref(false)
@@ -57,12 +58,31 @@ function sync(event:Event){
 }
 const ratio=reactive({json:45,split:50})
 type Row=(string|number)[]
-type Page={rows:Row[],total:number,offset:number,grid?:{headers:string[],body:([string,number,number]|null)[][]}}
+type Page={rows:Row[],total:number,offset:number,columns?:number,encoding?:string,grid?:{headers:string[],body:([string,number,number]|null)[][]}}
 const showGrid=ref(true)
 const pages=reactive<Record<'json'|'csv',Page>>({json:{rows:[],total:0,offset:0},csv:{rows:[],total:0,offset:0}})
 const path=ref([{node:0,key:'根节点',offset:0}])
 let controller:AbortController|undefined
 let operation:Promise<void>|undefined
+const writing=new Map<Name,Promise<void>>()
+function checkpointDraft(name:Name){
+  if(writing.has(name)||!ready.has(name)||name==='csv')return
+  const saveLatest=async()=>{
+    while(dirty.has(name)&&!closing){
+      const text=docs[name]
+      if(text.length>65536||new Blob([text]).size>65536)return
+      const id=crypto.getRandomValues(new Uint32Array(1))[0]
+      const result=await rpc('checkpoint',name,{id,rev:rev[name],text})
+      rev[name]=result.rev
+      if(text===docs[name]){
+        dirty.delete(name)
+        if(!dirty.size)status.value='草稿已保存'
+      }
+    }
+  }
+  writing.set(name,saveLatest().catch(e=>{status.value='草稿保存失败：'+String(e)}).finally(()=>writing.delete(name)))
+}
+async function waitForWrites(){await Promise.all([...writing.values()])}
 function cancel(){controller?.abort()}
 function checkpoint(value=docs.json){
   if(undoStack.at(-1)!==value)undoStack.push(value)
@@ -100,7 +120,7 @@ async function run(fn:()=>Promise<void>){
   busy.value=true
   controller=new AbortController()
   progress.value=0
-  operation=fn()
+  operation=writing.size?waitForWrites().then(fn):fn()
   try{await operation}catch(e){status.value=controller.signal.aborted?'已取消':String(e)}
   finally{controller=undefined;operation=undefined;busy.value=false;emit('idle')}
 }
@@ -109,7 +129,7 @@ async function rememberView(){
   const fields=Array.from(panel.value?.querySelectorAll('textarea')??[],el=>[el.selectionStart,el.selectionEnd,el.scrollTop,el.scrollLeft])
   const position=[scroller.value?.scrollLeft??0,scroller.value?.scrollTop??0]
   const trail=path.value.length<=32?path.value.map(v=>({...v,key:v.key.slice(0,80)})):undefined
-  const data={rev,fields,position,trail,grid:showGrid.value,sync:scrollSync.value,offset:pages.csv.offset,browse:browse.value}
+  const data={rev,fields,position,trail,grid:showGrid.value,sync:scrollSync.value,offset:pages.csv.offset,column:column.value,browse:browse.value}
   await host?.storage?.set('cr-view-'+props.tab,JSON.stringify(data)).catch(()=>{})
 }
 onDeactivated(()=>{void rememberView()})
@@ -121,7 +141,7 @@ async function restoreView(){
     const last=data.trail.at(-1)
     if(last.node||last.offset)await load('json',last.offset,data.trail)
   }
-  if(props.tool==='csv'&&data.offset>0&&data.offset<pages.csv.total)await load('csv',data.offset)
+  if(props.tool==='csv'&&data.offset<pages.csv.total&&(data.offset||data.column))await load('csv',data.offset,[],data.column||0)
   scrollSync.value=!!data.sync
   await nextTick()
   scroller.value?.scrollTo(data.position[0],data.position[1])
@@ -175,13 +195,15 @@ function change(name:Name){
     dirty.add(other)
   }
   status.value='尚未保存'
+  for(const n of dirty)checkpointDraft(n)
   clearTimeout(timer)
   timer=setTimeout(()=>{if(!closing)void flush().catch(e=>status.value=String(e))},1200)
 }
-async function load(name:'json'|'csv',offset:number,trail=path.value){
+async function load(name:'json'|'csv',offset:number,trail=path.value,col=column.value){
   const selection=name==='csv'?hits.value:undefined
   const indices=selection?Array.from(selection.subarray(offset,offset+100)):undefined
-  const result=await rpc('page',name,{rev:rev[name],node:trail.at(-1)!.node,offset,indices})
+  const result=await rpc('page',name,{rev:rev[name],node:trail.at(-1)?.node??0,offset,indices,column:col})
+  if(name==='csv')column.value=col
   if(selection)result.total=selection.length
   pages[name]={...result,offset}
   if(name==='json'){trail.at(-1)!.offset=offset;path.value=trail}
@@ -251,7 +273,7 @@ async function save(name:Name,file?:File,options:{raw?:boolean,pretty?:boolean}=
   }
   finally{streaming.value=false}
   rev[name]=result.rev
-  if(name==='csv'){hits.value=undefined;query.value='';applied.value=''}
+  if(name==='csv'){hits.value=undefined;query.value='';applied.value='';column.value=0}
   if(result.formatted||file&&name!=='csv'){
     if(name==='json')checkpoint(original)
     const info=await rpc('info',name,{})
@@ -262,11 +284,12 @@ async function save(name:Name,file?:File,options:{raw?:boolean,pretty?:boolean}=
   dirty.delete(name)
   if(name==='json'&&!options.raw){anchors.clear();path.value=[{node:0,key:'根节点',offset:0}];await load(name,0)}
   if(name==='csv')await load(name,0)
-  status.value=name==='csv'?'索引完成 · 仅显示前 50 列和字段摘要':dirty.size?'仍有未保存的修改':'草稿已保存'
+  status.value=name==='csv'?'索引完成 · 长字段显示摘要，导出全部保留原编码，匹配结果为 UTF-8':dirty.size?'仍有未保存的修改':'草稿已保存'
 }
 async function flush(){
   clearTimeout(timer)
   if(operation)await operation.catch(()=>{})
+  await waitForWrites()
   if(dirty.size)await run(async()=>{
     for(const k of names)if(dirty.has(k))await save(k,undefined,{raw:true})
   })
@@ -404,6 +427,12 @@ function drag(e:PointerEvent){
         <tbody v-else><tr v-for="(row,i) in pages.csv.rows" :key="i"><th>{{streaming?i+1:(hits?.[pages.csv.offset+i]??(pages.csv.offset+i))+1}}</th><td v-for="(val,j) in row" :key="j">{{val}}</td></tr></tbody>
       </table></div>
       <footer v-for="name in ([active] as const)" :key="name">
+        <template v-if="name==='csv'&&pages.csv.columns">
+          {{pages.csv.encoding}}
+          <button v-if="pages.csv.columns>50" :disabled="busy||!column" @click="run(()=>load('csv',pages.csv.offset,[],column-50))">前 50 列</button>
+          {{column+1}}–{{Math.min(column+50,pages.csv.columns)}} / {{pages.csv.columns}} 列
+          <button v-if="pages.csv.columns>50" :disabled="busy||column+50>=pages.csv.columns" @click="run(()=>load('csv',pages.csv.offset,[],column+50))">后 50 列</button>
+        </template>
         <button :disabled="busy||pages[name].offset===0" @click="run(()=>load(name,pages[name].offset-100))">上一页</button>
         {{pages[name].offset+(pages[name].total?1:0)}} / {{pages[name].total}}
         <button :disabled="busy||pages[name].offset+100>=pages[name].total" @click="run(()=>load(name,pages[name].offset+100))">下一页</button>

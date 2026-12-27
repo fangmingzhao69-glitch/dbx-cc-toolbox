@@ -388,6 +388,82 @@
               "heap": 74851104
             }
           ]
+        },
+        "disconnected": {
+          "change": 0.13691873680539554,
+          "withinMemoryGoal": true,
+          "rounds": [
+            {
+              "count": 8,
+              "handles": 4506,
+              "label": "round1",
+              "bytes": 657723392,
+              "native": 103
+            },
+            {
+              "count": 8,
+              "handles": 4552,
+              "label": "round2",
+              "bytes": 963661824,
+              "native": 103
+            },
+            {
+              "count": 8,
+              "handles": 4544,
+              "label": "round3",
+              "bytes": 972042240,
+              "native": 103
+            },
+            {
+              "count": 8,
+              "handles": 4585,
+              "label": "round4",
+              "bytes": 1142669312,
+              "native": 103
+            },
+            {
+              "count": 8,
+              "handles": 4573,
+              "label": "round5",
+              "bytes": 1099509760,
+              "native": 103
+            },
+            {
+              "count": 8,
+              "handles": 4568,
+              "label": "round6",
+              "bytes": 1151664128,
+              "native": 103
+            },
+            {
+              "count": 8,
+              "handles": 4607,
+              "label": "round7",
+              "bytes": 1251479552,
+              "native": 103
+            },
+            {
+              "count": 8,
+              "handles": 4622,
+              "label": "round8",
+              "bytes": 1231040512,
+              "native": 103
+            },
+            {
+              "count": 8,
+              "handles": 4665,
+              "label": "round9",
+              "bytes": 1327165440,
+              "native": 103
+            },
+            {
+              "count": 8,
+              "handles": 4503,
+              "label": "round10",
+              "bytes": 747778048,
+              "native": 103
+            }
+          ]
         }
       }
     },
@@ -775,6 +851,82 @@
               "handles": 4312,
               "bytes": 886722560,
               "heap": 81760416
+            }
+          ]
+        },
+        "disconnected": {
+          "change": 0.08182557225495664,
+          "withinMemoryGoal": true,
+          "rounds": [
+            {
+              "count": 8,
+              "handles": 4498,
+              "label": "round1",
+              "bytes": 609652736,
+              "native": 102
+            },
+            {
+              "count": 8,
+              "handles": 4543,
+              "label": "round2",
+              "bytes": 881213440,
+              "native": 102
+            },
+            {
+              "count": 8,
+              "handles": 4576,
+              "label": "round3",
+              "bytes": 956952576,
+              "native": 102
+            },
+            {
+              "count": 8,
+              "handles": 4618,
+              "label": "round4",
+              "bytes": 1176289280,
+              "native": 102
+            },
+            {
+              "count": 8,
+              "handles": 4617,
+              "label": "round5",
+              "bytes": 1168322560,
+              "native": 102
+            },
+            {
+              "count": 8,
+              "handles": 4670,
+              "label": "round6",
+              "bytes": 1293299712,
+              "native": 102
+            },
+            {
+              "count": 8,
+              "handles": 4711,
+              "label": "round7",
+              "bytes": 1513533440,
+              "native": 102
+            },
+            {
+              "count": 8,
+              "handles": 4557,
+              "label": "round8",
+              "bytes": 1265889280,
+              "native": 102
+            },
+            {
+              "count": 8,
+              "handles": 4600,
+              "label": "round9",
+              "bytes": 1349836800,
+              "native": 102
+            },
+            {
+              "count": 8,
+              "handles": 4493,
+              "label": "round10",
+              "bytes": 659537920,
+              "native": 102
             }
           ]
         }

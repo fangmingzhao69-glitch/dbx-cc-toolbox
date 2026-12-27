@@ -10,9 +10,11 @@ for(const release of ['0.6.23','0.6.84']){
   const series={}
   for(const [stage,name] of Object.entries({
     original:'c3-before-binary',binary:'c3-after-binary',
-    packaged:'c3-static-initial',continuation:'c3-resource'
+    packaged:'c3-static-initial',continuation:'c3-resource',disconnected:'unattached'
   })){
-    const rounds=JSON.parse(readFileSync(join(folder,name+'.json'),'utf8'))
+    const rounds=stage==='disconnected'
+      ?readFileSync(join(folder,name+'.jsonl'),'utf8').trim().split(/\r?\n/).map(JSON.parse)
+      :JSON.parse(readFileSync(join(folder,name+'.json'),'utf8'))
     assert.equal(rounds.length,10)
     rounds.forEach((r,i)=>{
       assert.equal(r.label,'round'+(i+1))

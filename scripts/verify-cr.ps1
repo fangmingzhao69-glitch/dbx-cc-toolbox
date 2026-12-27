@@ -1,4 +1,4 @@
-param([switch]$WithRuntime)
+param([switch]$WithRuntime,[switch]$WithPerf,[switch]$WithPlatform)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 Push-Location $root
@@ -11,11 +11,32 @@ try {
     if ($LASTEXITCODE) { throw 'Rust 编译失败' }
     npm --prefix workbench run build
     if ($LASTEXITCODE) { throw '工作台构建失败' }
-    foreach ($script in 'scripts/package-cr.mjs','test-cr.mjs','test-cr-large.mjs') {
+    foreach ($script in 'scripts/package-cr.mjs','test-cr.mjs','test-cr-large.mjs','test-cr-recovery.mjs') {
         node $script
         if ($LASTEXITCODE) { throw "$script 失败" }
     }
-    if ($WithRuntime) { & "$PSScriptRoot/test-cr-runtime.ps1" }
+    if ($WithRuntime) {
+        & $cargo build --locked --release --manifest-path native/Cargo.toml --features framed --target-dir dist/cr-framed
+        if ($LASTEXITCODE) { throw 'Framed build failed' }
+        node scripts/package-cr.mjs --framed
+        if ($LASTEXITCODE) { throw 'Framed packaging failed' }
+        & "$PSScriptRoot/test-cr-runtime.ps1"
+        foreach($v in '0.6.23','0.6.84-beta.20261221.2'){
+            if(Test-Path "dist/dbx-$v/crates/dbx-plugin-runtime/Cargo.toml"){
+                & "$PSScriptRoot/test-cr-runtime.ps1" -Version $v
+            }
+        }
+    }
+    if ($WithPlatform) {
+        node test-cr-platform.mjs
+        if ($LASTEXITCODE) { throw 'Platform probe failed' }
+    }
+    if ($WithPerf) {
+        node test-cr-perf.mjs --baseline
+        if ($LASTEXITCODE) { throw 'Baseline performance measurements failed' }
+        node test-cr-perf.mjs
+        if ($LASTEXITCODE) { throw 'Preview performance measurements failed' }
+    }
     npm test
     if ($LASTEXITCODE) { throw '既有功能回归失败' }
     Get-FileHash -LiteralPath ./dist/cc-cr-preview.dbxp -Algorithm SHA256

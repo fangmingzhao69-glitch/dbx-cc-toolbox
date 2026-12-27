@@ -1,235 +1,166 @@
 <script setup lang="ts">
-import {ref,reactive,onMounted,shallowRef} from 'vue'
-import {host,rpc,restore,upload,type Name} from './host'
-import {parseDocument,serializeNode} from '../../ui/js/json-document.js'
+import {onMounted,ref,shallowReactive} from 'vue'
+import Workspace from './Workspace.vue'
+import {host,rpc,upload,contextText} from './host'
 
 const tools={json:'JSON 解析',csv:'CSV 预览',split:'拆分编辑器'}
 type Tool=keyof typeof tools
-const active=ref<Tool>('json')
-const docs=reactive({json:'',left:'',right:'',csv:''})
-const rev=reactive({json:0,left:0,right:0,csv:0})
-const ready=reactive(new Set<Name>())
-const dirty=reactive(new Set<Name>())
-const status=ref('正在连接工作台')
-const busy=ref(true)
-const progress=ref(0)
-const query=ref('')
-const hits=shallowRef<Uint32Array>()
-const scrollSync=ref(false)
-function sync(event:Event){
-  if(!scrollSync.value)return
-  const source=event.target as HTMLTextAreaElement
-  const target=Array.from(source.parentElement!.querySelectorAll('textarea')).find(t=>t!==source)
-  if(!target)return
-  const top=source.scrollTop/Math.max(1,source.scrollHeight-source.clientHeight)*(target.scrollHeight-target.clientHeight)
-  if(Math.abs(target.scrollTop-top)>1)target.scrollTop=top
+type Tab={tool:Tool,id:string,title:string}
+const tabs=ref<Tab[]>([])
+const active=ref('')
+const current=ref<Tool>('json')
+const mounted=ref<string[]>([])
+const archived=ref<Tab[]>([])
+const panels=shallowReactive(new Map<string,InstanceType<typeof Workspace>>())
+const note=ref('')
+const started=ref(false)
+function valid(v:Tab){
+  return v && ['json','csv','split'].includes(v.tool)&&typeof v.id==='string'&&
+    (v.id===v.tool||new RegExp('^'+v.tool+'_[0-9a-f]{16}$').test(v.id))&&typeof v.title==='string'
 }
-const ratio=reactive({json:45,split:50})
-type Row=(string|number)[]
-type Page={rows:Row[],total:number,offset:number,grid?:{headers:string[],body:([string,number,number]|null)[][]}}
-const showGrid=ref(true)
-const pages=reactive<Record<'json'|'csv',Page>>({json:{rows:[],total:0,offset:0},csv:{rows:[],total:0,offset:0}})
-const path=ref([{node:0,key:'根节点',offset:0}])
-let controller:AbortController|undefined
-function current(){return active.value==='split'?'left':active.value}
-async function run(fn:()=>Promise<void>){
-  if(busy.value)return
-  busy.value=true
-  controller=new AbortController()
-  progress.value=0
-  try{await fn()}catch(e){status.value=controller.signal.aborted?'已取消':String(e)}
-  finally{controller=undefined;busy.value=false}
-}
-async function open(tool:Tool){
-  await run(async()=>{
-    active.value=tool
-    const names:Name[]=tool==='split'?['left','right']:[tool]
-    for(const name of names){
-      if(ready.has(name))continue
-      if(name==='csv') rev.csv=(await rpc('info',name)).rev
-      else {
-        const draft=await restore(name)
-        docs[name]=draft.text
-        rev[name]=draft.rev
-      }
-      ready.add(name)
-    }
-    status.value=dirty.size?'有未保存的修改':rev[current()]?'已恢复草稿，可重新解析':'就绪'
-    if(tool==='csv')status.value='选择 UTF-8 文件 · 预览前 50 列，长字段显示摘要'
+function remember(){
+  const value=JSON.stringify({tabs:tabs.value,active:active.value})
+  const tool=current.value
+  writes=writes.then(async()=>{
+    await host?.storage?.set('cr-tabs',value)
     await host?.storage?.set('cr-tool',tool)
-  })
+  }).catch(()=>{note.value='页签清单保存失败，草稿可从恢复菜单取回'})
 }
-onMounted(async()=>{
-  let tool:Tool='json'
-  try{
-    await host?.ready
-    const old=await host?.storage?.get('cr-tool')
-    if(old==='split'||old==='csv')tool=old
-    for(const k of ['split','json'] as const){
-      const n=Number(await host?.storage?.get('cr-ratio-'+k))
-      if(n>=20&&n<=80)ratio[k]=n
-    }
-  }catch{ /* 偏好不可用时仍可打开文档 */ }
-  busy.value=false
-  await open(tool)
-})
-function change(name:Name){
-  dirty.add(name)
-  if(name==='json'){pages.json={rows:[],total:0,offset:0};path.value.length=1;path.value[0].offset=0}
-  status.value='尚未保存'
+let writes=Promise.resolve()
+function focus(tab:Tab){
+  note.value=''
+  active.value=tab.id
+  current.value=tab.tool
+  mounted.value=[...mounted.value.filter(id=>id!==tab.id),tab.id]
+  trim()
+  remember()
 }
-async function load(name:'json'|'csv',offset:number,trail=path.value){
-  const selection=name==='csv'?hits.value:undefined
-  const indices=selection?Array.from(selection.subarray(offset,offset+100)):undefined
-  const result=await rpc('page',name,{rev:rev[name],node:trail.at(-1)!.node,offset,indices})
-  if(selection)result.total=selection.length
-  pages[name]={...result,offset}
-  if(name==='json'){trail.at(-1)!.offset=offset;path.value=trail}
-}
-function search(){
-  return run(async()=>{
-    let offset=0
-    const parts:Uint32Array[]=[]
-    let count=0
-    if(query.value){
-      while(true){
-        const result=await rpc('page','csv',{query:query.value,offset,rev:rev.csv})
-        controller!.signal.throwIfAborted()
-        parts.push(Uint32Array.from(result.hits))
-        count+=result.hits.length
-        offset=result.next
-        progress.value=Math.floor(offset*100/Math.max(1,result.total))
-        if(offset>=result.total)break
-      }
-    }
-    const next=query.value?new Uint32Array(count):undefined
-    let pos=0
-    for(const part of parts){next?.set(part,pos);pos+=part.length}
-    hits.value=next
-    await load('csv',0)
-    status.value=next?'匹配 '+count+' 行':'显示全部记录'
-  })
-}
-function go(level:number,row?:Row){
-  const trail=path.value.slice(0,level+1)
-  if(row)trail.push({node:Number(row[2]),key:String(row[0]),offset:0})
-  return run(()=>load('json',trail.at(-1)!.offset,trail))
-}
-async function save(name:Name,file?:File){
-  if(!ready.has(name))throw Error('未加载，请重新打开工具')
-  status.value='提交中'
-  const result=await upload(name,file??new Blob([docs[name]]),rev[name],controller!.signal,n=>progress.value=n)
-  rev[name]=result.rev
-  if(name==='csv'){hits.value=undefined;query.value=''}
-  dirty.delete(name)
-  if(name==='json'){path.value=[{node:0,key:'根节点',offset:0}];await load(name,0)}
-  if(name==='csv')await load(name,0)
-  status.value=name==='csv'?'索引完成 · 仅显示前 50 列和字段摘要':dirty.size?'仍有未保存的修改':'草稿已保存'
-}
-function submit(){
-  return run(async()=>{
-    if(active.value==='split'){for(const k of ['left','right'] as const)if(dirty.has(k))await save(k)}
-    else await save('json')
-  })
-}
-function paste(){
-  setTimeout(()=>{
-    if(busy.value||active.value!=='json')return
-    try{
-      if(docs.json.length<=256*1024){
-        const parsed=parseDocument(docs.json)
-        if(!parsed.ok)throw Error(parsed.error?.message??'格式错误')
-        docs.json=serializeNode(parsed.root,true)
-      }
-    }catch(e){status.value=String(e);return}
-    void submit()
-  },0)
-}
-function pick(e:Event){
-  const input=e.target as HTMLInputElement
-  const file=input.files?.[0]
-  input.value=''
-  if(file)void run(()=>save('csv',file))
-}
-function drag(e:PointerEvent){
-  const tool=active.value
-  if(tool==='csv')return
-  const el=e.currentTarget as HTMLElement
-  const box=el.parentElement!.getBoundingClientRect()
-  el.setPointerCapture(e.pointerId)
-  el.onpointermove=(p)=>ratio[tool]=Math.max(20,Math.min(80,Math.round((p.clientX-box.left)*100/box.width)))
-  el.onlostpointercapture=()=>{
-    el.onpointermove=null
-    void host?.storage?.set('cr-ratio-'+tool,String(ratio[tool])).catch(()=>{status.value='布局保存失败'})
+function trim(){
+  for(const id of [...mounted.value]){
+    if(mounted.value.length<=4)break
+    const panel=panels.get(id)
+    if(id!==active.value&&panel&&!panel.busy&&!panel.dirty.size)mounted.value=mounted.value.filter(k=>k!==id)
   }
 }
+function makeId(tool:Tool){
+  return tool+'_'+Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>b.toString(16).padStart(2,'0')).join('')
+}
+function add(tool:Tool,restored?:Tab){
+  if(tabs.value.length>=50){note.value='最多打开 50 个页签，请先关闭一项';return}
+  const id=makeId(tool)
+  let n=1
+  while(tabs.value.some(t=>t.title===tools[tool]+' '+n))n++
+  const tab=restored??{tool,id,title:tools[tool]+' '+n}
+  if(!tabs.value.some(t=>t.id===tab.id))tabs.value.push(tab)
+  focus(tab)
+}
+function select(tool:Tool){
+  const last=mounted.value.slice().reverse().map(id=>tabs.value.find(t=>t.id===id)).find(t=>t?.tool===tool)
+  const existing=last??tabs.value.find(t=>t.tool===tool)
+  if(existing)focus(existing)
+  else add(tool,{tool,id:tool,title:tools[tool]+' 1'})
+}
+async function close(tab:Tab){
+  const panel=panels.get(tab.id)
+  if(panel?.busy){note.value='任务进行中，请先取消或等待完成';return}
+  try{await panel?.flush()}catch(e){note.value='无法关闭，'+String(e);return}
+  const i=tabs.value.findIndex(t=>t.id===tab.id)
+  if(i<0)return
+  tabs.value.splice(i,1)
+  mounted.value=mounted.value.filter(id=>id!==tab.id)
+  if(!tabs.value.length)add(tab.tool)
+  else if(active.value===tab.id)focus(tabs.value[Math.min(i,tabs.value.length-1)])
+  else remember()
+}
+async function recover(){
+  try{
+    const ids=new Set<string>()
+    for(const name of await rpc('list','json') as string[])ids.add(name.replace(/^(left|right)/,'split'))
+    archived.value=Array.from(ids).filter(id=>!tabs.value.some(t=>t.id===id)).map(id=>{
+      const tool=id.split('_')[0] as Tool
+      return {tool,id,title:tools[tool]+' · '+id.slice(-6)}
+    }).filter(valid)
+    note.value=archived.value.length?'选择要恢复的草稿':'没有已关闭的草稿'
+  }catch(e){note.value=String(e)}
+}
+let pendingContext=Promise.resolve()
+let previous:string|undefined
+function receive(data:unknown,initial=false){
+  const currentId=active.value
+  pendingContext=pendingContext.then(async()=>{
+    const text=contextText(data)
+    if(text===undefined||previous===text)return
+    if(tabs.value.length>=50)throw Error('页签已满，请关闭后重新发送')
+    const id=makeId('json')
+    await upload(id,new Blob([text]),0,new AbortController().signal,()=>{})
+    await rpc('release',id)
+    previous=text
+    if(tabs.value.length>=50)throw Error('页签已满，已存入恢复草稿')
+    const tab:Tab={tool:'json',id,title:'DBX 上下文 '+id.slice(-4)}
+    tabs.value.push(tab)
+    if(initial&&active.value===currentId)focus(tab)
+    else {note.value='已收到 DBX 数据，保存在独立页签';remember()}
+  }).catch(e=>note.value=String(e)).then(()=>{})
+}
+async function flushAll(){
+  await pendingContext
+  await Promise.all([...panels.values()].map(p=>p.flush()))
+  await writes
+}
+onMounted(async()=>{
+  let old:unknown
+  try{
+    await host?.ready
+    const [list,tool]=await Promise.all([host?.storage?.get('cr-tabs'),host?.storage?.get('cr-tool')])
+    old=tool
+    const session=JSON.parse(String(list||'{}'))
+    if(Array.isArray(session.tabs)){
+      for(const tab of session.tabs)if(valid(tab)&&tabs.value.length<50&&!tabs.value.some(t=>t.id===tab.id))tabs.value.push(tab)
+    }
+    active.value=session.active
+  }catch{note.value='偏好无法读取'}
+  started.value=true
+  const first=tabs.value.find(t=>t.id===active.value)
+  if(first)focus(first)
+  else select(old==='csv'||old==='split'?old:'json')
+  receive(host?.context,true)
+  host?.onContext?.(ctx=>receive(ctx))
+  host?.workbench?.onClose(flushAll)
+  window.addEventListener('pagehide',()=>{void flushAll().catch(()=>{})})
+  window.addEventListener('keydown',e=>{
+    if(!e.ctrlKey||e.altKey)return
+    if(e.key.toLowerCase()==='s'){e.preventDefault();void panels.get(active.value)?.submit()}
+  })
+})
 </script>
-
 <template>
 <main>
-  <header><strong>CC 工具箱</strong><small>C-R 预览</small>
-    <button v-for="(title,key) in tools" :key="key" :disabled="busy" :class="{chosen:key===active}" @click="open(key)">{{title}}</button>
-  </header>
-  <section>
-    <input v-if="active==='csv'" type="file" accept=".csv,text/csv" :disabled="busy" @change="pick">
-    <button v-else class="primary" :disabled="busy||!ready.has(current())" @click="submit">{{active==='json'?'解析并保存草稿':'保存两侧草稿'}}</button>
-    <template v-if="active==='csv'">
-      <input type="search" placeholder="搜索全部列" v-model="query" :disabled="busy||!pages.csv.total&&!hits" @keydown.enter="search">
-      <button :disabled="busy||!pages.csv.total&&!hits" @click="search">{{query?'搜索':'显示全部'}}</button>
-    </template>
-    <label v-if="active==='split'"><input type="checkbox" v-model="scrollSync">同步滚动</label>
-    <button v-if="busy" @click="controller?.abort()">取消 {{progress}}%</button>
-    <span role="status">{{status}}</span>
-  </section>
-  <article :style="{gridTemplateColumns:active==='csv'?'1fr':ratio[active]+'% 8px minmax(0,1fr)'}">
-    <textarea v-if="active==='json'" aria-label="JSON 源码" v-model="docs.json" :readonly="busy" @paste="paste" @input="change('json')" placeholder="粘贴 JSON，查看嵌套数据" spellcheck="false"/>
-    <textarea v-if="active==='split'" aria-label="左侧正文" v-model="docs.left" :readonly="busy" @input="change('left')" @scroll="sync" placeholder="左侧正文"/>
-    <div v-if="active!=='csv'" class="divider" @pointerdown="drag"></div>
-    <textarea v-if="active==='split'" aria-label="右侧正文" v-model="docs.right" :readonly="busy" @input="change('right')" @scroll="sync" placeholder="右侧正文"/>
-    <aside v-else>
-      <nav v-if="active==='json'">
-        <button v-for="(item,i) in path" :key="i" :disabled="busy||!pages.json.rows.length" @click="go(i)">{{item.key}}</button>
-        <button v-if="pages.json.grid" @click="showGrid=!showGrid">{{showGrid?'列表':'表格'}}</button>
-      </nav>
-      <div class="scroll"><table>
-        <template v-if="active==='json'&&pages.json.grid&&showGrid">
-          <thead><tr><th>下标</th><th v-for="key in pages.json.grid.headers" :key="key">{{key}}</th></tr></thead>
-          <tbody><tr v-for="(line,i) in pages.json.grid.body" :key="i">
-            <th><button :disabled="busy" @click="go(path.length-1,pages.json.rows[i])">{{pages.json.offset+i}}</button></th>
-            <td v-for="(cell,j) in line" :key="j">
-              <small v-if="!cell">缺失</small>
-              <button v-else-if="cell[2]" :disabled="busy" @click="go(path.length-1,['['+(pages.json.offset+i)+'] '+pages.json.grid!.headers[j],'',cell[1]])">{{cell[0]}} ›</button>
-              <template v-else>{{cell[0]}}</template>
-            </td>
-          </tr></tbody>
-        </template>
-        <tbody v-else-if="active==='json'"><tr v-for="row in pages.json.rows" :key="row[2]"><th>{{row[0]}}</th>
-          <td><button v-if="row[3]" :disabled="busy" @click="go(path.length-1,row)">{{row[1]}} ›</button><template v-else>{{row[1]}}</template></td>
-        </tr></tbody>
-        <tbody v-else><tr v-for="(row,i) in pages.csv.rows" :key="i"><th>{{(hits?.[pages.csv.offset+i]??(pages.csv.offset+i))+1}}</th><td v-for="(val,j) in row" :key="j">{{val}}</td></tr></tbody>
-      </table></div>
-      <footer v-for="name in ([active] as const)" :key="name">
-        <button :disabled="busy||pages[name].offset===0" @click="run(()=>load(name,pages[name].offset-100))">上一页</button>
-        {{pages[name].offset+(pages[name].total?1:0)}} / {{pages[name].total}}
-        <button :disabled="busy||pages[name].offset+100>=pages[name].total" @click="run(()=>load(name,pages[name].offset+100))">下一页</button>
-      </footer>
-    </aside>
-  </article>
+<header><strong>CC 工具箱</strong><small>C-R 预览</small>
+  <button v-for="(title,key) in tools" :key="key" :disabled="!started" :class="{chosen:key===current}" @click="select(key)">{{title}}</button>
+</header>
+<div class="tabs">
+  <div v-for="tab in tabs" :key="tab.id" class="tab">
+    <button :class="{chosen:tab.id===active}" @click="focus(tab)">{{tab.title}}{{panels.get(tab.id)?.dirty.size?' *':''}}{{panels.get(tab.id)?.busy?' …':''}}</button>
+    <button :aria-label="'关闭 '+tab.title" @click="close(tab)">×</button>
+  </div>
+  <button class="new" @click="add(current)" :disabled="!started">＋ 新建</button>
+  <button @click="archived.length?archived=[]:recover()">恢复草稿</button>
+</div>
+<div v-if="note||archived.length" role="alert">{{note}}
+  <button v-for="t in archived" :key="t.id" @click="add(t.tool,t);archived=[]">{{t.title}}</button>
+</div>
+<template v-for="t in tabs" :key="t.id">
+  <KeepAlive v-if="mounted.includes(t.id)">
+    <Workspace v-if="t.id===active" :key="t.id" :tool="t.tool" :tab="t.id"
+      :ref="p=>{if(p)panels.set(t.id,p as InstanceType<typeof Workspace>)}"
+      @removed="panels.delete(t.id)" @idle="trim" />
+  </KeepAlive>
+</template>
 </main>
 </template>
 <style>
-:root{color-scheme:light dark;font:14px system-ui;--line:light-dark(#d6e3de,#394642);--green:light-dark(#206b58,#83ceb7)}
-*{box-sizing:border-box}body{margin:0}main{padding:12px;display:flex;flex-direction:column;height:100vh;gap:10px}
-header,section,nav,footer{display:flex;align-items:center;gap:8px;overflow:auto;flex-shrink:0}
-header{border-bottom:1px solid var(--line);padding-bottom:10px}small,span{opacity:.74}
-button{font:inherit;color:var(--green);background:transparent;border:1px solid var(--line);padding:6px 10px;border-radius:5px;cursor:pointer;white-space:nowrap}
-.chosen,.primary{color:white;background:#246c58}button:disabled{opacity:.52;cursor:default}
-article{display:grid;flex:1;min-height:0;grid-template-rows:100%}
-textarea,aside{border:1px solid var(--line);border-radius:6px;padding:10px;min-width:0;resize:none}
-textarea{font:14px/1.6 Consolas,monospace}
-.divider{cursor:col-resize;touch-action:none}.divider:hover{background:var(--line)}
-aside{display:flex;flex-direction:column;gap:8px}.scroll{overflow:auto;flex:1}table{border-collapse:collapse;width:100%}
-td,th{text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;min-width:75px;border-bottom:1px solid var(--line);padding:6px}
-th{color:var(--green);font-weight:500}tr:hover{background:color-mix(in srgb,var(--green) 7%,transparent)}
-thead th{position:sticky;top:0;background:Canvas;z-index:1}
+.tabs,.tab{display:flex;align-items:center;gap:4px;white-space:nowrap}
+.tabs{overflow:auto;flex-shrink:0;padding-bottom:3px}
+.tab{gap:0}.tab button{border-radius:0}.tabs .new{margin-left:auto}
+[role=alert]{max-height:100px;overflow:auto}
 </style>

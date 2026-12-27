@@ -34,6 +34,8 @@ try{
   browser=await openTestBrowser()
   const page=await browser.newPage()
   const calls=[],errors=[]
+  const downloads=[]
+  await page.exposeFunction('saveResult',(meta,bytes)=>{downloads.push(Buffer.from(bytes));return true})
   const settings=new Map([['cr-tool','split']])
   page.on('pageerror',e=>errors.push(e.message))
   await page.exposeFunction('callHost',async(m,p)=>{
@@ -44,7 +46,7 @@ try{
     return result
   })
   await page.exposeFunction('setting',(key,val)=>{if(val!==undefined)settings.set(key,val);return settings.get(key)})
-  const boot='<script>window.dbxPlugin={ready:Promise.resolve(),invoke:callHost,storage:{get:k=>setting(k),set:(k,v)=>setting(k,v)}}</script>'
+  const boot='<script>window.dbxPlugin={ready:Promise.resolve(),invoke:callHost,onContext:cb=>window.receive=cb,workbench:{onClose:cb=>window.flush=cb},saveFile:(m,d)=>saveResult(m,Array.from(d)),storage:{get:k=>setting(k),set:(k,v)=>setting(k,v)}}</script>'
   const csp='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' http://127.0.0.1:5199; style-src \'unsafe-inline\' http://127.0.0.1:5199; connect-src \'none\'">'
   await page.setRequestInterception(true)
   page.on('request',r=>{
@@ -56,7 +58,7 @@ try{
   await page.setContent('<iframe width="1000" height="650" sandbox="allow-scripts" src="http://127.0.0.1:5199/ui/index.html"></iframe>')
   const frame=page.frames()[1]
   page.setDefaultTimeout(6000)
-  const idle=()=>frame.waitForSelector('header button:not(:disabled)')
+  const idle=()=>frame.waitForSelector('section[aria-busy="false"]')
   const tab=async i=>{await frame.click('header button:nth-of-type('+i+')');await idle()}
   await idle()
   assert.equal(await frame.$eval('textarea',e=>e.value),'林')
@@ -85,10 +87,62 @@ try{
   await frame.type('input[type=search]','末')
   await page.keyboard.press('Enter')
   await frame.waitForFunction(()=>document.querySelector('th')?.textContent==='12002')
+  await frame.click('.filtered');await idle()
+  assert.equal(downloads.at(-1).toString(),'末,2\n')
+  await frame.click('.download');await idle()
+  assert.equal(downloads.at(-1).toString(),'a,b\n'+'测试,1\n'.repeat(12000)+'末,2')
   await tab(3)
   await frame.type('textarea[aria-label="右侧正文"]','右侧独立')
   await frame.click('.primary');await idle()
   assert.equal(Buffer.from(await rpc('read',{name:'right',rev:1,offset:0}),'base64').toString(),'右侧独立')
+  const before=calls.filter(([k])=>k==='cr/commit').length
+  const divider=await frame.$('.divider')
+  const box=await divider.boundingBox()
+  await page.mouse.move(box.x+2,box.y+10)
+  await page.mouse.down()
+  await page.mouse.move(box.x+130,box.y+10,{steps:5})
+  await page.mouse.up()
+  await frame.waitForFunction(()=>parseFloat(document.querySelector('article').style.gridTemplateColumns)>55)
+  const ratio=()=>frame.$eval('article',el=>el.style.gridTemplateColumns)
+  const first=await ratio()
+  await frame.click('.new');await idle()
+  assert.notEqual(first,await ratio())
+  await frame.click('.tab:nth-child(1) button');await idle()
+  assert.equal(await ratio(),first)
+  assert.equal(calls.filter(([k])=>k==='cr/commit').length,before)
+  await tab(1)
+  assert.deepEqual(await frame.$$eval('td',els=>els.map(el=>el.textContent)),['2','3'])
+  await frame.click('.value',{count:2});await frame.waitForFunction(()=>document.querySelector('textarea').selectionStart!==document.querySelector('textarea').selectionEnd);await idle()
+  const selected=await frame.$eval('textarea',el=>el.value.slice(el.selectionStart,el.selectionEnd))
+  assert.equal(selected,'2')
+  await page.keyboard.type('7')
+  await frame.click('.primary');await idle()
+  assert.match(await frame.$eval('textarea',e=>e.value),/7,\s+3/)
+  await frame.click('section button:nth-of-type(3)');await idle()
+  assert.match(await frame.$eval('textarea',e=>e.value),/2,\s+3/)
+  const activeBefore=await frame.$eval('textarea',e=>e.value)
+  await frame.evaluate(()=>window.receive({connectionId:'source',values:{json:'{"id":1234567890123456789}'}}))
+  await frame.waitForFunction(()=>document.querySelector('.tabs').textContent.includes('DBX 上下文'))
+  assert.equal(await frame.$eval('textarea',e=>e.value),activeBefore)
+  await frame.click('.tab:last-of-type button');await idle()
+  assert.equal(await frame.$eval('textarea',e=>e.value),'{"id":1234567890123456789}')
+  await tab(3)
+  await frame.type('textarea[aria-label="右侧正文"]','关闭保存')
+  await frame.evaluate(()=>window.flush())
+  assert.equal(await frame.$eval('[role=status]',el=>el.innerText),'草稿已保存')
+  const originalText=await frame.$eval('textarea[aria-label="右侧正文"]',el=>el.value)
+  for(let n=await frame.$$eval('.tab',items=>items.length);n<50;n++){
+    await frame.$eval('.new',b=>b.click())
+    await idle()
+  }
+  assert.equal(await frame.$$eval('.tab',items=>items.length),50)
+  await frame.$eval('.new',b=>b.click())
+  assert.match(await frame.$eval('[role=alert]',e=>e.textContent),/50/)
+  await frame.$eval('.tab:first-child button',el=>el.click());await idle()
+  assert.equal(await frame.$eval('textarea[aria-label="右侧正文"]',el=>el.value),originalText)
+  await frame.evaluate(()=>window.flush())
+  assert.equal(JSON.parse(settings.get('cr-tabs')).tabs.length,50)
+  console.log('PASS: 50 open tabs, eviction, independent layout, close hook and context isolation')
   assert.deepEqual(errors,[])
   console.log('Sandbox, lazy restore, paste, nested arrays and CSV paging passed')
 }finally{

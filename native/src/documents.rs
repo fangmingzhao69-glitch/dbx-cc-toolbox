@@ -33,6 +33,7 @@ struct Doc {
 }
 #[derive(Default)]
 struct Slot {
+    export: Option<(u64, Arc<AtomicBool>, Option<fs::File>)>,
     pending: Option<Upload>,
     doc: Option<Arc<Doc>>,
 }
@@ -73,8 +74,25 @@ impl Store {
         Ok(last)
     }
     pub fn request(&self, m: &str, p: &Value) -> R<Value> {
+        if m == "cr/list" {
+            let mut names = std::collections::BTreeSet::new();
+            for item in fs::read_dir(&self.dir).map_err(io)? {
+                let file = item.map_err(io)?.file_name();
+                if let Some((n, r)) = file
+                    .to_str()
+                    .and_then(|s| s.strip_suffix(".txt"))
+                    .and_then(|s| s.rsplit_once('-'))
+                {
+                    if r.parse::<u64>().is_ok() && valid_kind(n).is_some() {
+                        names.insert(n.to_owned());
+                    }
+                }
+            }
+            return Ok(json!(names));
+        }
         let name = p["name"].as_str().ok_or("未指定文档")?;
-        let limit = match name {
+        let kind = valid_kind(name).ok_or("未知文档")?;
+        let limit = match kind {
             "json" | "left" | "right" => 64,
             "csv" => 256,
             _ => return Err("未知文档".into()),
@@ -82,6 +100,51 @@ impl Store {
             * 1024;
         let mut slots = self.slots.lock().map_err(|_| "服务异常")?;
         let slot = slots.entry(name.into()).or_default();
+        if m == "cr/release" {
+            if slot.pending.is_some() {
+                return Err("文档仍在保存".into());
+            }
+            if let Some((_, token, _)) = slot.export.take() {
+                token.store(true, Ordering::Relaxed)
+            }
+            slots.remove(name);
+            return Ok(json!(true));
+        }
+        if m == "cr/reopen" {
+            let rev = num(p, "rev")?;
+            if rev == 0 || self.latest(name)? != rev {
+                return Err("版本冲突".into());
+            }
+            if slot
+                .doc
+                .as_ref()
+                .is_some_and(|d| d.rev == rev && !matches!(d.index, Data::Text))
+            {
+                return Ok(json!(true));
+            }
+            drop(slots);
+            let file = fs::File::open(self.path(name, rev)).map_err(io)?;
+            let mut text = String::new();
+            let index = match kind {
+                "json" => {
+                    file.take(limit as u64 + 1)
+                        .read_to_string(&mut text)
+                        .map_err(io)?;
+                    if text.len() > limit {
+                        return Err("文件过大".into());
+                    }
+                    Data::Json(index::Tree::parse(&text, &AtomicBool::new(false))?)
+                }
+                "csv" => Data::Csv(index::Table::parse(file, &AtomicBool::new(false))?),
+                _ => return Err("无需索引".into()),
+            };
+            let mut slots = self.slots.lock().map_err(|_| "服务异常")?;
+            if self.latest(name)? != rev {
+                return Err("文档版本已变化".into());
+            }
+            slots.get_mut(name).ok_or("文档已关闭")?.doc = Some(Arc::new(Doc { rev, text, index }));
+            return Ok(json!(true));
+        }
         if m == "cr/info" {
             let rev = self.latest(name)?;
             return Ok(
@@ -91,6 +154,20 @@ impl Store {
         if m == "cr/read" {
             let rev = num(p, "rev")?;
             let offset = num(p, "offset")?;
+            if let Some(id) = p["exportId"].as_u64() {
+                let file = slot
+                    .export
+                    .as_mut()
+                    .filter(|v| v.0 == id)
+                    .and_then(|v| v.2.as_mut())
+                    .ok_or("导出任务已结束")?;
+                file.seek(SeekFrom::Start(offset)).map_err(io)?;
+                let mut bytes = vec![];
+                file.take(CHUNK as u64)
+                    .read_to_end(&mut bytes)
+                    .map_err(io)?;
+                return Ok(json!(STANDARD.encode(bytes)));
+            }
             drop(slots);
             use std::io::{Read, Seek, SeekFrom};
             let mut file = fs::File::open(self.path(name, rev)).map_err(io)?;
@@ -101,11 +178,17 @@ impl Store {
                 .map_err(io)?;
             return Ok(json!(STANDARD.encode(bytes)));
         }
-        if m == "cr/page" {
+        if m == "cr/page" || m == "cr/locate" {
             let doc = slot.doc.clone().ok_or("请先解析")?;
             drop(slots);
             if doc.rev != num(p, "rev")? {
                 return Err("文档版本已变化".into());
+            }
+            if m == "cr/locate" {
+                if let Data::Json(tree) = &doc.index {
+                    return tree.locate(&doc.text, num(p, "node")? as usize);
+                }
+                return Err("非 JSON 文档".into());
             }
             let offset = num(p, "offset")? as usize;
             return match &doc.index {
@@ -127,6 +210,37 @@ impl Store {
             };
         }
         let id = num(p, "id")?;
+        if m == "cr/export" {
+            let rev = num(p, "rev")?;
+            if kind != "csv" || rev == 0 || self.latest(name)? != rev {
+                return Err("导出版本无效".into());
+            }
+            let query = p["query"]
+                .as_str()
+                .filter(|q| !q.is_empty() && q.len() <= 4096)
+                .ok_or("查询内容无效")?;
+            let token = Arc::new(AtomicBool::new(false));
+            if let Some((_, old, _)) = slot.export.replace((id, token.clone(), None)) {
+                old.store(true, Ordering::Relaxed)
+            }
+            drop(slots);
+            let mut output = tempfile::tempfile_in(&self.dir).map_err(io)?;
+            let count = index::filter_csv(
+                fs::File::open(self.path(name, rev)).map_err(io)?,
+                &mut output,
+                query,
+                &token,
+            )?;
+            let size = output.metadata().map_err(io)?.len();
+            let mut slots = self.slots.lock().map_err(|_| "服务异常")?;
+            let entry = slots
+                .get_mut(name)
+                .and_then(|s| s.export.as_mut())
+                .filter(|v| Arc::ptr_eq(&v.1, &token))
+                .ok_or("已取消")?;
+            entry.2 = Some(output);
+            return Ok(json!({"size":size,"count":count}));
+        }
         if m == "cr/begin" {
             let len = num(p, "size")? as usize;
             if len > limit {
@@ -150,6 +264,9 @@ impl Store {
             return Ok(json!(true));
         }
         if m == "cr/cancel" {
+            if slot.export.as_ref().is_some_and(|v| v.0 == id) {
+                slot.export.take().unwrap().1.store(true, Ordering::Relaxed);
+            }
             if slot.pending.as_ref().is_some_and(|u| u.id == id) {
                 slot.pending
                     .take()
@@ -166,6 +283,11 @@ impl Store {
             .ok_or("任务不存在")?;
         if u.committing {
             return Err("正在提交".into());
+        }
+        if m == "cr/preview" && kind == "csv" {
+            let file = u.file.as_ref().ok_or("无法预览")?.reopen().map_err(io)?;
+            drop(slots);
+            return index::preview_csv(file.take(CHUNK as u64));
         }
         if m == "cr/chunk" {
             let offset = num(p, "offset")? as usize;
@@ -210,10 +332,28 @@ impl Store {
             file.as_file().sync_all().map_err(io)?;
             file.rewind().map_err(io)?;
             let mut text = String::new();
-            if name != "csv" {
+            if kind != "csv" {
                 file.read_to_string(&mut text).map_err(io)?;
             }
-            let index = match name {
+            let mut formatted = false;
+            let index = match kind {
+                "json" if p["raw"] == true => Data::Text,
+                "json" if p["pretty"] == true => {
+                    let tree = index::Tree::parse(&text, &cancel)?;
+                    if let Some(s) = index::pretty(&text, limit, &cancel)? {
+                        drop(tree);
+                        text = s;
+                        let tree = index::Tree::parse(&text, &cancel)?;
+                        file.rewind().map_err(io)?;
+                        file.as_file().set_len(0).map_err(io)?;
+                        file.write_all(text.as_bytes()).map_err(io)?;
+                        file.as_file().sync_all().map_err(io)?;
+                        formatted = true;
+                        Data::Json(tree)
+                    } else {
+                        Data::Json(tree)
+                    }
+                }
                 "json" => Data::Json(index::Tree::parse(&text, &cancel)?),
                 "csv" => Data::Csv(index::Table::parse(&mut file, &cancel)?),
                 _ => Data::Text,
@@ -226,9 +366,13 @@ impl Store {
             if self.latest(name)? != rev {
                 return Err("版本冲突".into());
             }
+            #[cfg(test)]
+            if let Some(code) = p["testFileError"].as_i64() {
+                return Err(io(std::io::Error::from_raw_os_error(code as i32)));
+            }
             file.persist_noclobber(self.path(name, next))
                 .map_err(|e| io(e.error))?;
-            if name != "json" {
+            if kind != "json" || matches!(index, Data::Text) {
                 text = String::new();
             }
             let slot = slots.get_mut(name).unwrap();
@@ -241,11 +385,13 @@ impl Store {
             if rev > 1 {
                 let _ = fs::remove_file(self.path(name, rev - 1));
             }
-            Ok(json!({"rev":next}))
+            Ok(json!({"rev":next,"formatted":formatted}))
         })();
         if result.is_err() {
             if let Ok(mut slots) = self.slots.lock() {
-                let slot = slots.get_mut(name).unwrap();
+                let Some(slot) = slots.get_mut(name) else {
+                    return result;
+                };
                 if slot
                     .pending
                     .as_ref()
@@ -256,5 +402,46 @@ impl Store {
             }
         }
         result
+    }
+}
+
+fn valid_kind(name: &str) -> Option<&str> {
+    let kind = if let Some((kind, token)) = name.split_once('_') {
+        if token.len() != 16
+            || !token
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        {
+            return None;
+        }
+        kind
+    } else {
+        name
+    };
+    matches!(kind, "json" | "csv" | "left" | "right").then_some(kind)
+}
+
+#[cfg(test)]
+mod failure_tests {
+    use super::*;
+    #[test]
+    fn failed_publish_preserves_previous_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(dir.path().to_owned()).unwrap();
+        fs::write(store.path("left", 1), "old").unwrap();
+        for code in [5, 112] {
+            let p = json!({"id":code,"name":"left","size":3,"offset":0,"data":"bmV3","rev":1,"testFileError":code});
+            store.request("cr/begin", &p).unwrap();
+            store.request("cr/chunk", &p).unwrap();
+            assert!(
+                store
+                    .request("cr/commit", &p)
+                    .unwrap_err()
+                    .contains(&format!("os error {code}"))
+            );
+            assert_eq!(store.latest("left").unwrap(), 1);
+            assert_eq!(fs::read(store.path("left", 1)).unwrap(), b"old");
+            assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+        }
     }
 }

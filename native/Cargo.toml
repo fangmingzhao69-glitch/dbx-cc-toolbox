@@ -1,8 +1,11 @@
 [package]
 name = "cc-toolbox"
-version = "0.3.0-alpha.1"
+version = "0.3.0-alpha.2"
 edition = "2024"
 publish = false
+
+[features]
+framed = []
 
 [dependencies]
 dbx-plugin-sdk = { path = "vendor/dbx-plugin-sdk" }

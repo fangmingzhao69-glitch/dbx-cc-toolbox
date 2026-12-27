@@ -42,6 +42,17 @@ try {
   const last=await side.invoke('cr/page',{name:'csv',rev:1,offset:1000000})
   assert.equal(last.total,1000001)
   assert.deepEqual(last.rows,[['100023','example','hangzhou','false']])
+  const exportJob={name:'csv',rev:1,id:987,query:'hangzhou'}
+  const result=await side.invoke('cr/export',exportJob)
+  assert.equal(result.count,1000000)
+  const source=csv.subarray(csv.indexOf(10)+1)
+  assert.equal(result.size,source.length)
+  for(let offset=0;offset<result.size;offset+=65536){
+    const part=await side.invoke('cr/read',{...exportJob,exportId:987,offset})
+    assert.ok(Buffer.from(part,'base64').equals(source.subarray(offset,offset+65536)))
+  }
+  await side.invoke('cr/cancel',exportJob)
+  await assert.rejects(side.invoke('cr/read',{...exportJob,exportId:987,offset:0}))
   for(const [query,expected] of [['hangzhou',1000000],['missing',0]]){
     let offset=0,count=0
     const start=time()

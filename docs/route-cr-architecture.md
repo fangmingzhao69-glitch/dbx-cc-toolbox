@@ -94,7 +94,7 @@ flowchart TB
 
 ### 4.1 稳定的 DBX 接口
 
-沿用 [manifest](../manifest.json) 的插件 ID `com.cctoolbox.jsongrid`、工作台 `.workbench`、命令 `.open`、菜单 `.menus`、连接提供者 `.dbf`（均接插件 ID）和 `cc-dbf` 类型。保留现有 DBF 配置字段与命令入口。兼容目标为 DBX ≥0.6.0、host_api ^1.4，最低版本和当前版本分别实测。继续使用现有五项权限，数据库连接和数据访问只读。建表与 INSERT 只生成文本。
+正式切换时沿用 [manifest](../manifest.json) 的插件 ID `com.cctoolbox.jsongrid`、工作台 `.workbench`、命令 `.open`、菜单 `.menus`、连接提供者 `.dbf`（均接插件 ID）和 `cc-dbf` 类型。保留现有 DBF 配置字段与命令入口。C-R 兼容目标调整为 DBX ≥0.6.23、host_api ^1.4。[版本验证记录](route-cr-progress.md)说明了依据。预览采用独立身份，仅申请存储与文件权限。正式版数据库连接和数据访问继续只读。建表与 INSERT 只生成文本。
 
 - 优先验证本地参考仓库中的 `dbx-plugin-sdk`，在适配层隔离 SDK 版本。原生入口拟为 `bin/win-x64/cc-toolbox.exe`。Rust 负责握手、插件请求、连接事件及退出，标准输出只写协议，诊断写标准错误并脱敏。
 - 根据本地 DBX 参考源码，普通 UI 桥消息上限 2 MiB，JSONL 单消息上限 8 MiB。遵循整条链最小上限，包含转义和封装开销。初版沿用 64 KiB 原始块，逐块编码，初始最多 4 块在途。按序号确认、限时重试、校验长度和完整性。禁止先序列化全部会话再切字符串。

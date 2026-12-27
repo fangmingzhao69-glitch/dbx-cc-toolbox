@@ -164,6 +164,16 @@ fn preview(s: &str, n: usize) -> String {
     }
 }
 impl Tree {
+    pub fn locate(&self, s: &str, id: usize) -> R<Value> {
+        let node = self.0.get(id).ok_or("无效节点")?;
+        let prefix = &s[..node.start as usize];
+        let start = prefix.encode_utf16().count();
+        let end = start
+            + s[node.start as usize..node.end as usize]
+                .encode_utf16()
+                .count();
+        Ok(json!({"start":start,"end":end}))
+    }
     pub fn parse(text: &str, cancel: &AtomicBool) -> R<Self> {
         let mut p = Parser {
             src: text.as_bytes(),
@@ -314,6 +324,100 @@ impl Tree {
     }
 }
 pub struct Table(Vec<u64>);
+pub fn preview_csv(input: impl std::io::Read) -> R<Value> {
+    // Keep one record in reserve because the last record may span chunks.
+    let mut rows = vec![];
+    let mut records = reader(input);
+    let mut iter = records.byte_records().peekable();
+    while let Some(Ok(row)) = iter.next() {
+        if iter.peek().is_none() || rows.len() >= 100 {
+            break;
+        }
+        let cells = row
+            .iter()
+            .take(50)
+            .map(|v| {
+                std::str::from_utf8(v)
+                    .map(|s| preview(s, 48))
+                    .map_err(|_| "仅支持 UTF-8".to_owned())
+            })
+            .collect::<R<Vec<_>>>()?;
+        rows.push(cells)
+    }
+    Ok(json!({"rows":rows,"total":rows.len(),"offset":0}))
+}
+// The caller has validated the grammar. Copy string and number tokens verbatim.
+pub fn pretty(s: &str, limit: usize, cancel: &AtomicBool) -> R<Option<String>> {
+    let mut out = String::with_capacity(s.len());
+    let mut depth = 0usize;
+    let mut inside = false;
+    let mut escaped = false;
+    let mut previous = ' ';
+    let spaces = " ".repeat(516);
+    for (i, c) in s.char_indices() {
+        if i % 4096 == 0 && cancel.load(Ordering::Relaxed) {
+            return Err("已取消".into());
+        }
+        if inside {
+            out.push(c);
+            if escaped {
+                escaped = false
+            } else if c == '\\' {
+                escaped = true
+            } else if c == '"' {
+                inside = false
+            }
+        } else {
+            if c.is_ascii_whitespace() {
+                continue;
+            }
+            let closing = matches!(c, '}' | ']');
+            if closing {
+                depth -= 1
+            }
+            let open = matches!(previous, '{' | '[');
+            if previous == ',' || open != closing {
+                out.push('\n');
+                out.push_str(&spaces[..depth * 2]);
+            }
+            out.push(c);
+            if c == ':' {
+                out.push(' ')
+            }
+            if matches!(c, '{' | '[') {
+                depth += 1
+            }
+            inside = c == '"';
+            previous = c;
+        }
+        if out.len() > limit {
+            return Ok(None);
+        }
+    }
+    Ok((out != s).then_some(out))
+}
+pub fn filter_csv(
+    input: impl std::io::Read,
+    output: impl std::io::Write,
+    query: &str,
+    token: &AtomicBool,
+) -> R<usize> {
+    let mut src = reader(input);
+    let mut dest = csv::WriterBuilder::new().flexible(true).from_writer(output);
+    let mut record = csv::StringRecord::new();
+    let mut count = 0;
+    while src.read_record(&mut record).map_err(|e| e.to_string())? {
+        if token.load(Ordering::Relaxed) {
+            return Err("已取消".into());
+        }
+        if record.iter().any(|cell| cell.contains(query)) {
+            dest.write_record(&record).map_err(|e| e.to_string())?;
+            count += 1
+        }
+    }
+    dest.flush().map_err(|e| e.to_string())?;
+    Ok(count)
+}
 fn reader<T: std::io::Read>(bytes: T) -> csv::Reader<T> {
     csv::ReaderBuilder::new()
         .has_headers(false)
@@ -411,6 +515,22 @@ impl Table {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn verbatim_format() {
+        let c = AtomicBool::new(false);
+        let s = r#"{"中文😀":"\\\"{}", "x":[1e+8,{},[]],"x":9007199254740993}"#;
+        let a = pretty(s, 1024, &c).unwrap().unwrap();
+        assert!(a.contains("1e+8"));
+        assert!(a.contains("9007199254740993"));
+        assert!(pretty(&a, 1024, &c).unwrap().is_none());
+        let tree = Tree::parse(&a, &c).unwrap();
+        let pos = tree.locate(&a, 3).unwrap();
+        assert_eq!(
+            pos["start"],
+            a.split("1e+8").next().unwrap().encode_utf16().count()
+        );
+        assert!(pretty(s, 16, &c).unwrap().is_none());
+    }
     #[test]
     fn lexical() {
         let c = AtomicBool::new(false);

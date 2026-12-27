@@ -7,6 +7,18 @@ mod index;
 use documents::Store;
 
 impl PluginHandler for Store {
+    #[cfg(feature = "framed")]
+    fn handle_binary(
+        &self,
+        channel: &str,
+        data: Vec<u8>,
+        emitter: &PluginEmitter,
+    ) -> Result<(), PluginError> {
+        if channel != "cr.probe" || data.len() > 65536 {
+            return Err(PluginError::new(-32602, "Invalid probe"));
+        }
+        emitter.binary(channel, &data)
+    }
     fn handle(
         &self,
         _: RequestContext,
@@ -23,14 +35,22 @@ fn main() -> std::io::Result<()> {
         .ok_or_else(|| std::io::Error::other("missing DBX_PLUGIN_DATA_DIR"))?;
     let store = Store::new(std::path::PathBuf::from(data).join("cr-preview/v1"))?;
     PluginServer::new(
-        ["info", "read", "begin", "chunk", "commit", "cancel", "page"]
-            .iter()
-            .fold(
-                PluginMetadata::new("com.cctoolbox.jsongrid.preview", env!("CARGO_PKG_VERSION")),
-                |meta, action| meta.with_capability(format!("cr/{action}")),
-            ),
+        [
+            "info", "read", "begin", "chunk", "commit", "cancel", "page", "release", "export",
+            "reopen", "locate", "list", "preview",
+        ]
+        .iter()
+        .fold(
+            PluginMetadata::new("com.cctoolbox.jsongrid.preview", env!("CARGO_PKG_VERSION")),
+            |meta, action| meta.with_capability(format!("cr/{action}")),
+        ),
         store,
     )
+    .transport(if cfg!(feature = "framed") {
+        dbx_plugin_sdk::PluginTransport::Framed
+    } else {
+        dbx_plugin_sdk::PluginTransport::JsonLines
+    })
     .worker_threads(4)
     .work_queue_capacity(16)
     .serve()

@@ -19,6 +19,8 @@
 
 ## 二、C0 工程和基线
 
+最低版本按 Host API 的实际可用性修订为 0.6.23。已验证项目、运行时源码版本、基准结果和待实机确认项见[验收记录](route-cr-progress.md)。请区分运行时集成、受限浏览器和真实桌面三个层次。
+
 1. `native/` 使用 Rust stable MSVC x64、锁定 Cargo 依赖与 DBX SDK 来源。先按模块分离协议分发、文档库、数据索引、平台接口，再根据复用拆 crate。`workbench/` 使用 Vue 3、TS、Vite。宿主适配单独封装。`scripts/` 放构建与集成测试，生成物不入库。
 2. 旧版测试先核对 [package.json](../package.json) 中的 npm test、test:route-b、test:json:sidecar、test:json:host 和 test:split-editor。测试 UI 时另起 node _serve.cjs ui 5199。补跑 DBF、Markdown 侧车、发票。在独立目录保留输入摘要、预期输出和截图。旧版已知错误按正确结果验收。
 3. 最低兼容和实际使用的 DBX 分别检查安装、握手、并发、连接事件、进程重启。模拟 iframe 设 allow-scripts，禁止网络、动态执行及 Worker。离线验证静态资源、字体、主题和模块切换，无法动态导入时使用本地预编译资源。

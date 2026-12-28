@@ -163,7 +163,7 @@ try{
    const connected=await side.invoke('connection/connect',{connection:{id:'same',external_config:{source:'file',file:path}}})
    assert.equal(connected.success,true)
    await f.evaluate(()=>{
-     window.receive({connectionId:'same',providerId:'com.cctoolbox.jsongrid.preview.dbf'})
+     window.receive({connectionId:'same',providerId:'com.cctoolbox.jsongrid.dbf'})
    })
    await f.waitForFunction(name=>document.querySelector('#data-tools').shadowRoot.querySelector('.dbf-studio-host').shadowRoot.querySelector('#fileName').textContent===name,{},file)
  }

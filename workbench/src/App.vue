@@ -137,8 +137,8 @@ let pendingContext=Promise.resolve()
 let previous:string|undefined
 function receive(data:unknown,initial=false){
   if(data&&typeof data==='object'&&'connectionId' in data&&(
-    ('providerId' in data&&data.providerId==='com.cctoolbox.jsongrid.preview.dbf')||
-    ('connectionType' in data&&data.connectionType==='cc-dbf-preview')
+    ('providerId' in data&&data.providerId==='com.cctoolbox.jsongrid.dbf')||
+    ('connectionType' in data&&data.connectionType==='cc-dbf')
   )){
     void openTool('dbfstudio',data)
     return
@@ -167,6 +167,7 @@ async function flushAll(){
 }
 onMounted(async()=>{
   let old:unknown
+  let migration:any
   try{
     await host?.ready
     void Promise.all([host?.storage?.get('cc-toolbox-theme'),host?.storage?.get('cc-toolbox-zoom')]).then(([theme,zoom])=>{
@@ -175,7 +176,17 @@ onMounted(async()=>{
     }).catch(()=>{})
     const [list,tool]=await Promise.all([host?.storage?.get('cr-tabs'),host?.storage?.get('cr-tool')])
     old=tool
-    const session=JSON.parse(String(list||'{}'))
+    if(!list){
+      migration=await rpc('migration','workspace')
+      for(const t of migration?.tabs??[]){
+        if(!valid(t))continue
+        const ratio=Number('ratio' in t?t.ratio:0)
+        if(ratio>=20&&ratio<=80)await host?.storage?.set('cr-ratio-'+t.id,String(ratio)).catch(()=>{})
+        if(t.tool==='split'&&'sync' in t&&'mirror' in t)await host?.storage?.set('cr-split-import',JSON.stringify({sync:t.sync,mirror:t.mirror})).catch(()=>{})
+      }
+      old=old??migration?.tool
+    }
+    const session=list?JSON.parse(String(list)):migration??{}
     if(Array.isArray(session.tabs)){
       for(const tab of session.tabs)if(valid(tab)&&tabs.value.length<50&&!tabs.value.some(t=>t.id===tab.id))tabs.value.push(tab)
     }
@@ -184,7 +195,9 @@ onMounted(async()=>{
   started.value=true
   const first=tabs.value.find(t=>t.id===active.value)
   if(first)focus(first)
-  else select(old==='csv'||old==='split'?old:'json')
+  else select(old==='csvviewer'?'csv':old==='spliteditor'?'split':old==='csv'||old==='split'?old:'json')
+  if(typeof old==='string'&&Object.hasOwn(dataTools,old))void openTool(old)
+  if(migration?.warnings?.length)note.value=migration.warnings.join('；')
   receive(host?.context,true)
   host?.onContext?.(ctx=>receive(ctx))
   host?.workbench?.onClose(flushAll)
@@ -199,7 +212,7 @@ onMounted(async()=>{
 </script>
 <template>
 <main :class="{extended:extra}">
-<header><strong>CC 工具箱</strong><small>C-R 预览</small>
+<header><strong>CC 工具箱</strong><small>v0.3.0</small>
   <button v-for="(title,key) in tools" :key="key" :disabled="!started" :class="{chosen:!extra&&key===current}" @click="select(key)">{{title}}</button>
   <details ref="picker" @keydown.esc="picker!.open=false">
     <summary>{{extra?dataTools[extra]:'更多工具'}} ▾</summary>

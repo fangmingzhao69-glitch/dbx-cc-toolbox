@@ -13,7 +13,7 @@ try {
     if ($LASTEXITCODE) { throw '票据工作台构建失败' }
     npm --prefix workbench run build
     if ($LASTEXITCODE) { throw '工作台构建失败' }
-    foreach ($script in 'scripts/package-cr.mjs','test-cr.mjs','test-cr-large.mjs','test-cr-recovery.mjs','test-cr-filter.mjs','test-cr-tools.mjs','test-cr-markdown.mjs','test-cr-editors.mjs','test-cr-print.mjs','test-cr-print-ui.mjs') {
+    foreach ($script in 'scripts/package-cr.mjs','test-c5-migration.mjs','test-cr.mjs','test-cr-large.mjs','test-cr-recovery.mjs','test-cr-filter.mjs','test-cr-tools.mjs','test-cr-markdown.mjs','test-cr-editors.mjs','test-cr-print.mjs','test-cr-print-ui.mjs') {
         node $script
         if ($LASTEXITCODE) { throw "$script 失败" }
     }

@@ -13,8 +13,8 @@ jobs:
     uses: t8y2/dbx/.github/workflows/plugin-release-reusable.yml@plugin-cli-v0.1.9
     with:
       release-tag: ${{ github.event.release.tag_name }}
-      package-command: dotnet publish sidecar/InvoiceSidecarNoWf -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:Version=$(node -p "require('./manifest.json').version") -o bin/win-x64 && node scripts/build-dbf-sidecar.mjs && node scripts/build-markdown-sidecar.mjs && npm install --no-save adm-zip && node scripts/package-native.mjs
-      package-path: dist/*.dbxp
+      package-command: dotnet restore sidecar/InvoiceSidecarNoWf && npm install --no-save adm-zip && npm --prefix workbench ci && npm --prefix workbench run build && cargo build --locked --release --manifest-path native/Cargo.toml && node scripts/package-native.mjs
+      package-path: dist/com.cctoolbox.jsongrid-*.dbxp
       metadata-path: dist/*.artifact.json
       plugin-cli-version: 0.1.9
       build-matrix: '{"include":[{"runner":"windows-2022","target":"windows-x64"}]}'

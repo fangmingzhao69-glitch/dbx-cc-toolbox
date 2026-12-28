@@ -1,5 +1,5 @@
 import AdmZip from 'adm-zip'
-import {readFileSync as read, mkdirSync,readdirSync,existsSync,copyFileSync} from 'node:fs'
+import {writeFileSync,readFileSync as read, mkdirSync,readdirSync,existsSync,copyFileSync} from 'node:fs'
 import {homedir} from 'node:os'
 import {createHash} from 'node:crypto'
 import {prepareDrawScript} from '../vendor/dbx-draw/src/prepare-draw-script.js'
@@ -7,25 +7,13 @@ const base=JSON.parse(read('manifest.json'))
 // v0.6.22 advertises host API 1.3.0. v0.6.23 is the first compatible version.
 const compat=process.argv.includes('--compat')
 base.engines.dbx=compat?'>=0.6.23':'>=0.6.54'
+if(compat)for(const c of base.contributions)delete c.ai
 if(compat)base.permissions=base.permissions.filter(p=>p!=='host.connections:read')
 const framed=process.argv.includes('--framed')
 if(framed)base.entrypoints.backend.transport='stdio-framed'
-const id=base.id+'.preview'
-const version=read('native/Cargo.toml','utf8').match(/^version = "(.+)"$/m)[1]
-const label='CC 工具箱 · C-R 预览'
-const workbench=id+'.workbench'
-const manifest={
-  manifest_version:1,id,version,name:label,icon:base.icon,publisher:base.publisher,
-  description:'20 项工具独立预览，支持 JSON、CSV、DBF、XML、格式转换、Markdown、离线绘图、发票与票据排版。',
-  permissions:base.permissions,engines:base.engines,
-  entrypoints:{...base.entrypoints,backend:{...base.entrypoints.backend,executable:'bin/win-x64/cc-toolbox.exe'}},
-  contributions:[
-    {type:'workbench',id:workbench,label,icon:base.icon},
-    {type:'command',id:id+'.open',label,icon:base.icon,action:{type:'open-workbench',workbench}},
-    {type:'menus',id:id+'.menus',items:[{location:'commandPalette',command:id+'.open',group:'primary',order:121}]},
-    {...base.contributions.find(c=>c.type==='connection-provider'),id:id+'.dbf',workbench,database_type:'cc-dbf-preview',label:'DBF 数据文件（C-R 预览）'}
-  ]
-}
+const manifest=base
+const {id,version}=base
+if(!read('native/Cargo.toml','utf8').includes('version = "'+version+'"'))throw Error('Cargo 与清单版本不一致')
 const zip=new AdmZip()
 const files={}
 function put(name,data){
@@ -88,4 +76,11 @@ put('ui/index.html',Buffer.from(html))
 put('checksums.json',Buffer.from(JSON.stringify({algorithm:'sha256',files})))
 mkdirSync('dist',{recursive:true})
 zip.writeZip('dist/cc-cr-'+(framed?'framed':'preview')+(compat?'-compat':'')+'.dbxp')
-console.log('Unsigned test build',id,version)
+if(!compat&&!framed){
+ const name=id+'-'+version+'-windows-x64'
+ const data=read('dist/cc-cr-preview.dbxp')
+ const sha256=createHash('sha256').update(data).digest('hex')
+ writeFileSync('dist/'+name+'.dbxp',data)
+ writeFileSync('dist/'+name+'.artifact.json',JSON.stringify({target:'windows-x64',url:name+'.dbxp',sha256,size:data.length},null,2))
+}
+console.log('Unsigned build',id,version)

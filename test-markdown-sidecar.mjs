@@ -9,10 +9,10 @@ const native = await startSidecar();
 try {
   const version = await native.invoke('plugin/initialize',{host:{protocolVersions:[1]}});
   assert.ok(version.capabilities.includes('markdown/fs/read'));
-  const preview=version.plugin.id.endsWith('.preview');
+  const preview=version.capabilities.includes('cr/info');
   assert.ok(version.capabilities.includes(preview?'markdown/stream':'invoice/version'));
   const { dir } = await native.invoke('markdown/app/dataDir');
-  assert.equal(dir, path.join(native.directory, 'markdown-editor'));
+  assert.equal(dir, path.join(native.directory,preview?'cr/v1':'','markdown-editor'));
   const filepath = path.join(dir, 'session.json');
   const content = '{"tabs":[{"name":"示例","text":"# 内容"}]}';
   await native.invoke('markdown/fs/write', { path: filepath, content });

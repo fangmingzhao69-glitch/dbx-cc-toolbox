@@ -75,7 +75,7 @@ try{
  await proc.close()
  proc=await startSidecar({testDirectory})
  await assert.rejects(rpc('fs/read',{path}),/请先/)
- assert.equal((await rpc('app/dataDir')).dir,dir)
+ assert.equal((await rpc('app/dataDir')).dir,join(testDirectory,'cr/v1/markdown-editor'))
  console.log('PASS Markdown selected folder, boundaries, images, change conflict, rename/copy/delete, links, revocation and restart')
 }finally{
  await proc.close()

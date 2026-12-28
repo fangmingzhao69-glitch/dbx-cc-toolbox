@@ -37,7 +37,7 @@ async fn main() {
     let file=if version=="0.6.23"{package.replace(".dbxp","-compat.dbxp")}else{package.to_string()};
     let package=file.as_str();
     let root=tempfile::tempdir().unwrap();
-    let id="com.cctoolbox.jsongrid.preview";
+    let id="com.cctoolbox.jsongrid";
     let installer=PluginPackageInstaller::new(root.path().join("plugins"),version).unwrap();
     installer.install_file(std::path::Path::new(package),PluginInstallPolicy::LocalDevelopment).unwrap();
     let reg=PluginRegistry::new_with_app_version(root.path().join("plugins"),version);

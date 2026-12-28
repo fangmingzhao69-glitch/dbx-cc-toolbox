@@ -10,9 +10,9 @@ const archive=new AdmZip('dist/cc-cr-preview.dbxp')
 const browser=await openTestBrowser()
 process.env.CC_JSON_SIDECAR_EXE=resolve('native/target/release/cc-toolbox.exe')
 const testDirectory=await fs.mkdtemp(join(tmpdir(),'cc-cr-editor-'))
-const dir=join(testDirectory,'markdown-editor')
+const init=await startSidecar({testDirectory});const {dir}=await init.invoke('markdown/app/dataDir');await init.close()
 const markdownPath=join(testDirectory,'demo.md')
-await fs.mkdir(dir)
+
 await fs.writeFile(join(dir,'session.json'),JSON.stringify({
   activeTabId:'new-recovered.md',
   tabs:[{id:'new-recovered.md',title:'恢复样本',mode:'word',isDirty:true,content:'# 恢复样本'}]

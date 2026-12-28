@@ -7,6 +7,7 @@ mod documents;
 mod filter;
 mod index;
 mod markdown;
+mod migration;
 mod print;
 use documents::Store;
 
@@ -67,7 +68,7 @@ fn main() -> std::io::Result<()> {
     ]
     .iter()
     .fold(
-        PluginMetadata::new("com.cctoolbox.jsongrid.preview", env!("CARGO_PKG_VERSION")),
+        PluginMetadata::new("com.cctoolbox.jsongrid", env!("CARGO_PKG_VERSION")),
         |m, s| m.with_capability(format!("markdown/{s}")),
     );
     let metadata = print::METHODS
@@ -89,6 +90,8 @@ fn main() -> std::io::Result<()> {
             "list",
             "preview",
             "checkpoint",
+            "migration",
+            "legacyView",
             "filter",
             "delete",
         ]

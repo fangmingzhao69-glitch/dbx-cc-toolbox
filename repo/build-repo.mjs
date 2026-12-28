@@ -30,25 +30,9 @@ const baseUrl = baseUrlIndex >= 0
 const KEY_ID = 'cctoolbox-local-2026';
 const keyDir = path.join(here, 'keys');
 const keyPath = path.join(keyDir, KEY_ID + '.json');
-fs.mkdirSync(keyDir, { recursive: true });
-
-let keys;
-if (fs.existsSync(keyPath)) {
-  keys = JSON.parse(fs.readFileSync(keyPath, 'utf8'));
-  console.log('使用已有签名密钥：' + KEY_ID);
-} else {
-  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
-  const spki = publicKey.export({ type: 'spki', format: 'der' });
-  const pkcs8 = privateKey.export({ type: 'pkcs8', format: 'der' });
-  keys = {
-    keyId: KEY_ID,
-    publicKeyBase64: spki.subarray(spki.length - 32).toString('base64'),
-    privateKeyPkcs8Base64: pkcs8.toString('base64'),
-  };
-  fs.writeFileSync(keyPath, JSON.stringify(keys, null, 2) + '\n');
-  console.log('已生成新的签名密钥：' + KEY_ID);
-}
-
+if (!fs.existsSync(keyPath)) throw Error('缺少原仓库签名密钥，拒绝生成新密钥')
+const keys=JSON.parse(fs.readFileSync(keyPath,'utf8'))
+if(keys.keyId!==KEY_ID||keys.publicKeyBase64!=='/c3/+1FI+BT/jfMp05ZFxjoYuCRbhFKAiv+0d7Br4Qo=')throw Error('签名身份不匹配')
 const privateKey = crypto.createPrivateKey({ key: Buffer.from(keys.privateKeyPkcs8Base64, 'base64'), format: 'der', type: 'pkcs8' });
 const publicKey = crypto.createPublicKey({ key: Buffer.from(keys.publicKeyBase64, 'base64').length === 32
   ? Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), Buffer.from(keys.publicKeyBase64, 'base64')])
@@ -56,38 +40,17 @@ const publicKey = crypto.createPublicKey({ key: Buffer.from(keys.publicKeyBase64
 
 // 1. 收集要打包的文件：原生插件直接读源码目录（manifest/assets/ui/bin），纯前端读未签名 dbxp
 const files = new Map();
-const collectDirectory = (relative) => {
-  if (/\.pdb$/i.test(relative)) return;
-  const full = path.join(pluginRoot, relative);
-  if (!fs.existsSync(full)) return;
-  const stat = fs.statSync(full);
-  if (stat.isFile()) { files.set(relative, fs.readFileSync(full)); return; }
-  for (const entry of fs.readdirSync(full, { withFileTypes: true })) {
-    const child = relative + '/' + entry.name;
-    if (entry.isDirectory()) collectDirectory(child);
-    else if (entry.isFile() && !/\.pdb$/i.test(child)) files.set(child, fs.readFileSync(path.join(pluginRoot, child)));
-  }
-};
-if (hasBackend) {
-  collectDirectory('manifest.json');
-  collectDirectory('assets');
-  collectDirectory('ui');
-  collectDirectory('bin');
-  if (!files.size) throw new Error('没有收集到插件文件');
-  if (!files.has(manifest.entrypoints.backend.executable)) throw new Error('缺少插件主侧车');
-  if (manifest.contributions.some(item => item.id === 'com.cctoolbox.jsongrid.dbf') && !files.has('bin/win-x64/cc-dbf-sidecar.exe')) {
-    throw new Error('缺少 DBF 侧车，请先运行 node scripts/build-dbf-sidecar.mjs');
-  }
-} else {
-  const unsigned = new AdmZip(unsignedPath);
-  for (const entry of unsigned.getEntries()) {
-    if (entry.isDirectory) continue;
-    const name = entry.entryName.replace(/\\/g, '/');
-    if (name === 'checksums.json' || name === 'signature.json') continue;
-    files.set(name, entry.getData());
-  }
+const unsigned=new AdmZip(unsignedPath)
+const checksums=JSON.parse(unsigned.readFile('checksums.json')).files
+for(const entry of unsigned.getEntries()){
+  if(entry.isDirectory||entry.entryName==='checksums.json')continue
+  const data=entry.getData()
+  if(createHashSafe(data)!==checksums[entry.entryName])throw Error('候选包校验失败 '+entry.entryName)
+  files.set(entry.entryName,data)
 }
-
+function createHashSafe(data){return crypto.createHash('sha256').update(data).digest('hex')}
+if(JSON.stringify(JSON.parse(files.get('manifest.json')))!==JSON.stringify(manifest))throw Error('清单与候选包不一致')
+if(!files.has('bin/win-x64/pdfium.dll')||!files.has(manifest.entrypoints.backend.executable)||[...files.keys()].filter(n=>n.endsWith('.exe')).length!==1)throw Error('原生程序不完整')
 // 2. 计算 checksums.json 并签名
 files.set('LICENSE', fs.readFileSync(path.join(pluginRoot, 'LICENSE')));
 for (const file of ['json-workbench.js', 'LICENSE', 'third-party-notices.txt']) {
@@ -102,7 +65,7 @@ for (const file of ['bundle/frame-content.js', 'bundle/diagram-editor.js', 'runt
 for (const file of ['bundle/frame-content.js', 'bundle/editor.js', 'bundle/editor-style.js', 'bundle/licenses/PROJECT-MIT.txt', 'bundle/licenses/IML-EDITOR-LITE-MIT.txt', 'toolbox-host.js']) {
   if (!files.has('ui/tools/markdown/' + file)) throw new Error('Markdown 资源不完整，请先运行 npm run build:markdown');
 }
-if (hasBackend && !files.has('bin/win-x64/cc-markdown-sidecar.exe')) throw new Error('缺少 Markdown 侧车');
+
 const sortedNames = [...files.keys()].sort();
 const checksumMap = {};
 for (const name of sortedNames) checksumMap[name] = crypto.createHash('sha256').update(files.get(name)).digest('hex');
@@ -195,7 +158,7 @@ fs.writeFileSync(path.join(here, 'dist', 'repo-info.json'), JSON.stringify({
   repositoryName: 'CC 工具箱自托管仓库',
   keyId: keys.keyId,
   publicKey: keys.publicKeyBase64,
-  pluginFile: signedPath,
+  pluginFile: fileName,
   sha256,
   size,
 }, null, 2) + '\n');

@@ -70,7 +70,7 @@ try{
     const folder=resolve(side.directory,'json-workbench')
     fs.mkdirSync(folder,{recursive:true})
     fs.writeFileSync(resolve(folder,'session.json'),JSON.stringify({activeId:'tab-1',tabs:[{id:'tab-1',title:'sample',text:dense}]}))
-  }else fs.writeFileSync(resolve(side.directory,'cr-preview/v1/json-1.txt'),dense)
+  }else fs.writeFileSync(resolve(side.directory,'cr/v1/json-1.txt'),dense)
   for(let i=0;i<40;i++){
     target=i%2?side:empty
     await setup()

@@ -2,7 +2,7 @@
 
 在 DBX 工作台里直接解析、浏览 JSON——不需要启动外部程序。
 
-当前自托管仓库版本为 **0.2.19（Windows x64）**。各工具的文件大小上限已一并调大。在 DBX 插件中心刷新 cctoolbox.local 后可更新。详见 [0.2.19 更新说明](docs/release-0.2.19.md)。
+正式版 **0.3.0（Windows x64）**。DBX 0.6.54 及以上可在插件中心刷新自托管仓库。详见 [更新说明](docs/release-0.3.0.md)。实体打印及系统队列取消仍待实机验证。
 
 ## 项目文档与参考资料
 
@@ -46,22 +46,11 @@
 - **导出 CSV**（对象数组按列导出）
 - **主题**：默认淡绿阅读配色；跟随 DBX 深色主题自动切换
 
-## 本地开发
+## 本地开发和打包
 
-```bash
-cd dbx-cc-toolbox
-node _serve.cjs ./ui 5199        # 本地静态服务器（开发用）
-# 浏览器打开 http://127.0.0.1:5199/index.html
-node test-grid.mjs               # 表格渲染/CSV/解析错误定位的单元测试
-```
+在 Windows x64 使用 Rust MSVC、Windows SDK 和 Node 24。安装 workbench 与 vendor/print-tools 的锁定依赖，根目录安装 adm-zip、puppeteer-core。PDFium 使用固定摘要的 Docnet.Core 2.6.0 原生库，可通过 dotnet restore sidecar/InvoiceSidecarNoWf 获取。
 
-## 打包
-
-```bash
-npm i -g @dbx-app/plugin-cli
-dbx-plugin package .
-# 产物：dist/com.cctoolbox.json-<version>-universal.dbxp
-```
+运行 ./scripts/verify-cr.ps1 生成正式身份的未签名候选包。加 -WithRuntime -WithPlatform 做运行时及平台验证。不要把本地开发包直接当作签名发布包。
 
 ## 安装到 DBX
 
@@ -82,19 +71,10 @@ dbx-plugin package .
 
 ## 目录结构
 
-```
-manifest.json        插件契约（workbench / command / menus 贡献点）
-dbx-plugin.toml      打包配置
-assets/plugin.svg    插件图标
-ui/
-  index.html         沙箱页面
-  styles.css         淡绿 / 深色主题
-  js/json-grid.js    JSON → 表格渲染器（纯函数，可单测）
-  js/app.js          页面交互、Host API 桥接
-  assets/lodash.min.js
-repo/                自托管签名仓库（build-repo.mjs / serve.cjs）
-dist/                未签名打包产物
-```
+- workbench/ 负责 Vue 工作台和宿主适配。
+- native/ 是 Rust 后端和文件迁移入口。
+- ui/ 和 vendor/ 提供工具组件、离线资源及旧版测试基线。
+- repo/ 提供本地签名与自托管目录生成脚本。
 
 ## 提交官方商店（可选）
 

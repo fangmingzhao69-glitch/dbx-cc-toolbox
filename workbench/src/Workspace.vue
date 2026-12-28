@@ -157,6 +157,20 @@ async function rememberView(){
 onDeactivated(()=>{void rememberView()})
 async function restoreView(){
   const data=JSON.parse(String(await host?.storage?.get('cr-view-'+props.tab)||'null'))
+  if(!data&&props.tool==='json'&&rev.json===1){
+    const old=await rpc('legacyView','json',{})
+    if(old&&editor.value){
+      if(typeof old.code==='string')filterCode.value=old.code
+      if(Array.isArray(old.selection))editor.value.setSelectionRange(old.selection[0],old.selection[1])
+      editor.value.scrollTop=Number(old.top)||0
+      scroller.value?.scrollTo(old.gridLeft||0,old.gridTop||0)
+    }
+  }
+  if(!data&&props.tab==='split'){
+    const imported=JSON.parse(String(await host?.storage?.get('cr-split-import')||'null'))
+    scrollSync.value=imported?.sync===true
+    mirror.value=imported?.mirror===true&&docs.left===docs.right
+  }
   if(!data||!names.every(k=>data.rev[k]===rev[k]))return
   if(props.tool==='json'&&rev.json&&data.trail?.length>0){
     showGrid.value=data.grid!==false

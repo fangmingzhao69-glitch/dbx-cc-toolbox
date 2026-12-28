@@ -52,11 +52,11 @@ fn io(e: std::io::Error) -> String {
 }
 impl Store {
     pub fn new(root: PathBuf) -> std::io::Result<Self> {
-        let dir = root.join("cr-preview/v1");
+        let dir = crate::migration::prepare(&root)?;
         fs::create_dir_all(&dir)?;
         Ok(Self {
             printing: crate::print::Printing::default(),
-            markdown: crate::markdown::Markdown::new(root.join("markdown-editor")),
+            markdown: crate::markdown::Markdown::new(dir.join("markdown-editor")),
             dbf: crate::dbf::Dbf::new(dir.clone()),
             dir,
             slots: Mutex::default(),
@@ -89,6 +89,20 @@ impl Store {
         }
         if m.starts_with("dbf/") || m.starts_with("connection/") {
             return self.dbf.request(m, p);
+        }
+        if m == "cr/migration" {
+            return serde_json::from_slice(&fs::read(self.dir.join("migration.json")).map_err(io)?)
+                .map_err(|e| e.to_string());
+        }
+        if m == "cr/legacyView" {
+            let name = p["name"].as_str().ok_or("无效名称")?;
+            if valid_kind(name) != Some("json") {
+                return Err("无效页签".into());
+            }
+            return Ok(fs::read(self.dir.join(format!("{name}.view.json")))
+                .ok()
+                .and_then(|b| serde_json::from_slice(&b).ok())
+                .unwrap_or(Value::Null));
         }
         if m == "cr/list" {
             let mut names = std::collections::BTreeSet::new();
@@ -546,6 +560,7 @@ mod failure_tests {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::new(dir.path().to_owned()).unwrap();
         fs::write(store.path("left", 1), "old").unwrap();
+        let original_count = fs::read_dir(&store.dir).unwrap().count();
         for code in [5, 112] {
             let p = json!({"id":code,"name":"left","size":3,"offset":0,"data":"bmV3","rev":1,"testFileError":code});
             store.request("cr/begin", &p).unwrap();
@@ -558,7 +573,7 @@ mod failure_tests {
             );
             assert_eq!(store.latest("left").unwrap(), 1);
             assert_eq!(fs::read(store.path("left", 1)).unwrap(), b"old");
-            assert_eq!(fs::read_dir(&store.dir).unwrap().count(), 1);
+            assert_eq!(fs::read_dir(&store.dir).unwrap().count(), original_count);
         }
     }
 }

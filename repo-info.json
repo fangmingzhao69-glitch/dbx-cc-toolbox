@@ -4,7 +4,7 @@
   "repositoryName": "CC 工具箱自托管仓库",
   "keyId": "cctoolbox-local-2026",
   "publicKey": "/c3/+1FI+BT/jfMp05ZFxjoYuCRbhFKAiv+0d7Br4Qo=",
-  "pluginFile": "E:\\cxgj\\AIgonzhuoqu\\XMWJ\\dbx-cc-toolbox\\repo\\dist\\plugins\\com.cctoolbox.jsongrid\\0.2.19\\com.cctoolbox.jsongrid-0.2.19-windows-x64.signed.dbxp",
-  "sha256": "d3e3fb24760b453af7da8e00934f2b172e9c8c67bd6cdef930ca5104dc32e697",
-  "size": 66671512
+  "pluginFile": "com.cctoolbox.jsongrid-0.3.0-windows-x64.signed.dbxp",
+  "sha256": "2965d0fc04a653ede6fa75279e5c0f2c32a6d75f24752a90fea69d75d185b7be",
+  "size": 30889779
 }

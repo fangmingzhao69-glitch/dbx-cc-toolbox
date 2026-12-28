@@ -1,4 +1,5 @@
 import type { Corner } from '@/types'
+import { nativePrinting } from './host'
 
 export function outputToSource(corners: Corner[]): number[] {
   if (corners.length !== 4 || corners.some(point => !Number.isFinite(point.x) || !Number.isFinite(point.y))) {
@@ -36,6 +37,8 @@ export function outputToSource(corners: Corner[]): number[] {
 
 /** Inverse homography with bilinear sampling, without loading WASM or evaluated code in DBX. */
 export async function warp(canvas: HTMLCanvasElement, corners: Corner[]): Promise<HTMLCanvasElement> {
+  const native=nativePrinting()
+  if(native)return native.warp(canvas,corners)
   const [a, b, c, d, e, f, g, h] = outputToSource(corners)
   const distance = (p: Corner, q: Corner) => Math.hypot(p.x - q.x, p.y - q.y)
   const width = Math.max(distance(corners[0], corners[1]), distance(corners[3], corners[2]))

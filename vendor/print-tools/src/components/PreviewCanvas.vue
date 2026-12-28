@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch, watchEffect } from 'vue'
 import { useFilesStore } from '@/stores/files'
-import { useLayoutStore } from '@/stores/layout'
+import { inject, type ComputedRef } from 'vue'
 import { useUiStore } from '@/stores/ui'
 import { isEmbedded, isPrintPanelActive } from '@/utils/host'
 import {
@@ -15,9 +15,6 @@ import {
 import {
   drawPage,
   drawWatermark,
-  layoutId,
-  layoutInvoice,
-  layoutTicket,
   storageGet,
   storageSet,
   toGrayscale
@@ -28,7 +25,6 @@ import PerspectiveEditor from './PerspectiveEditor.vue'
 
 const ui = useUiStore()
 const files = useFilesStore()
-const layout = useLayoutStore()
 const settings = useSettingsStore()
 
 /** 只保留可见页的工作台预览画布，独立网页版打印时仍可绘制全部页。 */
@@ -128,11 +124,7 @@ const displayDims = computed(() => {
   return { w: baseW * k, h: baseH * k }
 })
 
-const layouts = computed<LayoutPage[]>(() => {
-  if (ui.activeTab === 'invoice') return layoutInvoice(files.invoice, layout.invoice, ui.orientation)
-  if (ui.activeTab === 'ticket') return layoutTicket(files.ticket, layout.ticket, ui.orientation)
-  return layoutId(files.id, layout.id, ui.orientation)
-})
+const layouts = inject<ComputedRef<LayoutPage[]>>('cc-layout-pages')!
 
 /** 总页数 */
 const pageCount = computed(() => Math.max(1, layouts.value.length))
@@ -198,7 +190,10 @@ function renderOne(
   // 水印（范围由设置决定）
   if (settings.shouldDraw(ui.activeTab)) {
     const wm = settings.watermark
-    drawWatermark(ctx, wm.text, w, h, wm.fontSizeRatio, wm.opacity, wm.color)
+    const color = wm.color
+    const rgb = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color)
+    const gray = rgb ? Math.round(.299*parseInt(rgb[1],16)+.587*parseInt(rgb[2],16)+.114*parseInt(rgb[3],16)) : 0
+    drawWatermark(ctx, wm.text, w, h, wm.fontSizeRatio, wm.opacity, isBw?'#'+gray.toString(16).padStart(2,'0').repeat(3):color)
   }
 
   return c

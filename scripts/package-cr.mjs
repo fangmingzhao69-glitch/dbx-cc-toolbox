@@ -1,5 +1,6 @@
 import AdmZip from 'adm-zip'
-import {readFileSync as read, mkdirSync,readdirSync,existsSync} from 'node:fs'
+import {readFileSync as read, mkdirSync,readdirSync,existsSync,copyFileSync} from 'node:fs'
+import {homedir} from 'node:os'
 import {createHash} from 'node:crypto'
 import {prepareDrawScript} from '../vendor/dbx-draw/src/prepare-draw-script.js'
 const base=JSON.parse(read('manifest.json'))
@@ -15,7 +16,7 @@ const label='CC 工具箱 · C-R 预览'
 const workbench=id+'.workbench'
 const manifest={
   manifest_version:1,id,version,name:label,icon:base.icon,publisher:base.publisher,
-  description:'独立预览工作台，支持 JSON、CSV、DBF、XML、格式转换、Markdown 和离线绘图。',
+  description:'20 项工具独立预览，支持 JSON、CSV、DBF、XML、格式转换、Markdown、离线绘图、发票与票据排版。',
   permissions:base.permissions,engines:base.engines,
   entrypoints:{...base.entrypoints,backend:{...base.entrypoints.backend,executable:'bin/win-x64/cc-toolbox.exe'}},
   contributions:[
@@ -60,7 +61,7 @@ for(const [name,count] of Object.entries(chunks)){
     put(path,Buffer.from(source))
   }else put(path,bytes)
 }
-const tools=['jsonworkbench','xml','dbfstudio','jsondiff','csvcompare','escape','dataconvert','home','import','quicksheet','validation','settings','markdown','drawboard','diagrams']
+const tools=['jsonworkbench','xml','dbfstudio','jsondiff','csvcompare','escape','dataconvert','home','import','quicksheet','validation','settings','markdown','drawboard','diagrams','invoice','printtools']
 let css=read('ui/styles.css','utf8')
 for(const tool of tools){
   const path='ui/tools/'+tool
@@ -72,6 +73,14 @@ for(const file of ['js/json-document.js','js/json-grid.js','js/json-view.js','js
   put('ui/'+file,read('ui/'+file))
 }
 put('ui/tools/styles.js',Buffer.from('export default '+JSON.stringify(css.replaceAll(":root[data-theme='dark']",":host([data-theme='dark'])").replaceAll(':root',':host'))))
+put('ui/tools/printtools/print-style.js',Buffer.from('export default '+JSON.stringify(read('ui/tools/printtools/bundle/print-tools.css','utf8'))))
+const dllDir=existsSync('bin/win-x64/pdfium.dll')?'bin/win-x64':homedir()+'/.nuget/packages/docnet.core/2.6.0/runtimes/win-x64/native'
+const dll=read(dllDir+'/pdfium.dll')
+if(createHash('sha256').update(dll).digest('hex')!=='bca96944d731dd72877116d3472083c847fe307fc58ca39bce16cbe998c478f1')throw Error('Unexpected PDFium version')
+put('bin/win-x64/pdfium.dll',dll)
+put('licenses/pdfium.txt',read(dllDir+'/LICENSE'))
+const target=(framed?'dist/cr-framed':'native/target')+'/release'
+copyFileSync(dllDir+'/pdfium.dll',target+'/pdfium.dll')
 put(manifest.entrypoints.backend.executable,read((framed?'dist/cr-framed':'native/target')+'/release/cc-toolbox.exe'))
 const html=read('workbench/dist/index.html','utf8')
 for(const [,asset] of html.matchAll(/(?:src|href)="\.\/(assets\/[\w.-]+)"/g))put('ui/'+asset,read('workbench/dist/'+asset))

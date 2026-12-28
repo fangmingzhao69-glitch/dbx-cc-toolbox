@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted } from 'vue'
+import { computed, onMounted, onUnmounted, provide, shallowRef, ref, watchEffect } from 'vue'
+import { nativePrinting } from '@/utils/host'
+import { A4_W_PRINT_PX, A4_H_PRINT_PX, ID_PRESETS } from '@/units'
+import type { LayoutPage } from '@/types'
 import dayjs from 'dayjs'
 import { useFilesStore } from '@/stores/files'
 import { useLayoutStore } from '@/stores/layout'
 import { useUiStore } from '@/stores/ui'
 import { useSettingsStore } from '@/stores/settings'
 import { downloadBlob, exportPdf } from '@/utils/pdf-export'
-import { layoutId, layoutInvoice, layoutTicket } from '@/utils/canvas-helpers'
+import { layoutId, layoutInvoice, layoutTicket, buildWatermarkCanvas } from '@/utils/canvas-helpers'
 import { confirm, toast } from '@/utils/canvas-helpers'
 import { printDocument, isDbxPlugin, isEmbedded, isPrintPanelActive } from '@/utils/host'
 import TopMenu from './components/TopMenu.vue'
@@ -26,11 +29,43 @@ const hasFiles = computed(() => {
   return files[ui.activeTab as 'invoice' | 'ticket'].length > 0
 })
 
-const currentLayouts = computed(() => {
+const native=nativePrinting()
+const pending=ref(false)
+const exporting=ref(false)
+const nativePages=shallowRef<LayoutPage[]>([])
+const materials=computed(()=>{
+  const tab=ui.activeTab
+  if(tab==='id')return files.id.filter(s=>s.page!==null).map(s=>{
+    const size=s.sizePreset==='custom'?{w:s.customW,h:s.customH}:ID_PRESETS[s.sizePreset]
+    return {bitmap:s.page!.bitmap,width:size.w,height:size.h,slot:s.slot,rotation:s.page!.rotation}
+  })
+  return files[tab].map(p=>({bitmap:p.bitmap,width:p.widthMM,height:p.heightMM,rotation:p.rotation,slot:undefined}))
+})
+const spec=computed(()=>({tab:ui.activeTab,mode:layout[ui.activeTab],orientation:ui.orientation,
+  items:materials.value.map(({width,height,rotation})=>({width,height,rotation}))}))
+if(native)watchEffect(onCleanup=>{
+  const request=spec.value
+  const sources=materials.value
+  let stale=false
+  onCleanup(()=>{stale=true})
+  nativePages.value=[]
+  pending.value=sources.length>0
+  if(!sources.length)return
+  native.layout(request).then(result=>{
+    if(stale)return
+    nativePages.value=result.pages.map(p=>({index:p.index,items:p.items.map(item=>{
+      const source=sources[item.pageIndex]
+      return {...item,bitmap:source.bitmap,slot:source.slot,wMM:source.width,hMM:source.height}
+    })}))
+  }).catch(error=>{if(!stale)toast(String(error),'error')}).finally(()=>{if(!stale)pending.value=false})
+})
+const currentLayouts = computed<LayoutPage[]>(() => {
+  if(native)return nativePages.value.length?nativePages.value:[{index:0,items:[]}]
   if (ui.activeTab === 'invoice') return layoutInvoice(files.invoice, layout.invoice, ui.orientation)
   if (ui.activeTab === 'ticket') return layoutTicket(files.ticket, layout.ticket, ui.orientation)
   return layoutId(files.id, layout.id, ui.orientation)
 })
+provide('cc-layout-pages',currentLayouts)
 
 /** 实际有内容的页数（空页不计入） */
 const pageCount = computed(() => currentLayouts.value.filter((p) => p.items.length > 0).length)
@@ -48,6 +83,7 @@ const pdfWatermark = computed(() => {
 })
 
 async function handlePrint() {
+  if(pending.value||exporting.value)return
   if (!hasFiles.value || currentLayouts.value.every((p) => p.items.length === 0)) {
     await confirm('请先添加文件', '提示')
     return
@@ -71,15 +107,25 @@ async function handlePrint() {
 }
 
 async function handleExportPdf(copies = 1) {
+  if(pending.value||exporting.value)return
   if (!hasFiles.value || currentLayouts.value.every((p) => p.items.length === 0)) {
     await confirm('请先添加文件', '提示')
     return
   }
   try {
+    exporting.value=true
     const pages = currentLayouts.value.filter(page => page.items.length > 0)
     if (pages.length * copies > 10000) throw new Error('打印用 PDF 最多 10000 页，请减少份数后分批保存')
-    const blob = await exportPdf(pages, ui.orientation, pdfWatermark.value, { colorMode: ui.colorMode, copies })
     const filename = `print-${dayjs().format('YYYYMMDD-HHmmss')}.pdf`
+    if(native){
+      const wm=pdfWatermark.value
+      const portrait=ui.orientation==='portrait'
+      const mark=wm?.text.trim()?buildWatermarkCanvas(portrait?A4_W_PRINT_PX:A4_H_PRINT_PX,portrait?A4_H_PRINT_PX:A4_W_PRINT_PX,wm.text,wm.fontSizeRatio,wm.opacity,wm.color):undefined
+      const ok=await native.exportPdf({...spec.value,copies,colorMode:ui.colorMode},materials.value.map(i=>i.bitmap),mark,filename)
+      toast(ok?'已导出 '+filename:'已取消保存',ok?'success':'info')
+      return
+    }
+    const blob = await exportPdf(pages, ui.orientation, pdfWatermark.value, { colorMode: ui.colorMode, copies })
     const result = await downloadBlob(blob, filename)
     if (result?.cancelled) {
       toast('已取消保存', 'info')
@@ -88,6 +134,8 @@ async function handleExportPdf(copies = 1) {
     }
   } catch (e: any) {
     toast(`导出失败：${e?.message || e}`, 'error')
+  } finally {
+    exporting.value=false
   }
 }
 
@@ -123,18 +171,19 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKeyDown))
       <PreviewCanvas />
     </main>
     <footer class="app-footer no-print">
-      <el-button class="lp-btn-seal" :disabled="!hasFiles" title="保存排版 PDF 后打印 (Ctrl+P)" @click="handlePrint">
+      <el-button class="lp-btn-seal" :disabled="!hasFiles||pending||exporting" title="保存排版 PDF 后打印 (Ctrl+P)" @click="handlePrint">
         打印用 PDF
       </el-button>
       <el-button
         class="lp-btn-outline-blue"
-        :disabled="!hasFiles"
+        :disabled="!hasFiles||pending||exporting"
         title="另存 PDF (Ctrl+S)"
         @click="handleExportPdf()"
       >
         另存 PDF
       </el-button>
       <div class="status-info tabular">
+        <span v-if="pending||exporting" role="status">{{ exporting ? '正在生成 PDF…' : '正在计算排版…' }}</span>
         <span v-if="ui.activeTab === 'invoice'"><b>{{ files.invoice.length }}</b> 张</span>
         <span v-else-if="ui.activeTab === 'ticket'"><b>{{ files.ticket.length }}</b> 张</span>
         <span v-else><b>{{ files.id.filter((s) => s.page).length }}/4</b> 槽位</span>

@@ -1,5 +1,6 @@
 // 文件解析：PDF 拆页 + 图片加载 + 去重 key
 import { nanoid } from 'nanoid'
+import { nativePrinting } from './host'
 import * as pdfjsLib from 'pdfjs-dist'
 import { PDF_RASTER_DPI, PRINT_DPI } from '@/units'
 import type { ParsedPage } from '@/types'
@@ -100,6 +101,8 @@ async function parseImage(file: File): Promise<ParsedPage> {
 /** 统一入口：自动识别类型 */
 export async function parseFile(file: File): Promise<ParsedPage[]> {
   if (!file.size || file.size > MAX_FILE_BYTES) throw new Error('文件为空或超过 256 MiB')
+  const native=nativePrinting()
+  if(native)return native.parse(file)
   const name = file.name.toLowerCase()
   if (name.endsWith('.pdf') || file.type === 'application/pdf') {
     return parsePdf(file)

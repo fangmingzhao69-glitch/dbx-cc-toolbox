@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useFilesStore } from '@/stores/files'
-import { useLayoutStore } from '@/stores/layout'
+import { inject, type ComputedRef } from 'vue'
+import type { LayoutPage } from '@/types'
 import { usePerspectiveStore } from '@/stores/perspective'
-import { useUiStore } from '@/stores/ui'
 import { warp } from '@/utils/perspective'
-import { layoutId, toast } from '@/utils/canvas-helpers'
+import { toast } from '@/utils/canvas-helpers'
 import { MM_TO_PX } from '@/units'
 import type { Corner, LayoutItem } from '@/types'
 
@@ -25,9 +25,8 @@ const props = defineProps<Props>()
 const emit = defineEmits<{ 'update:activeSlot': [slot: Slot] }>()
 
 const files = useFilesStore()
-const layout = useLayoutStore()
+const layouts=inject<ComputedRef<LayoutPage[]>>('cc-layout-pages')!
 const perspective = usePerspectiveStore()
-const ui = useUiStore()
 
 const overlayRef = ref<SVGSVGElement>()
 const dragging = ref<Slot | null>(null)
@@ -35,7 +34,7 @@ const selected = ref<Slot | null>(null)
 
 /** 本页的排版项（方向必须与预览一致，否则覆盖层会错位） */
 const pageItems = computed<LayoutItem[]>(
-  () => layoutId(files.id, layout.id, ui.orientation)[props.pageIndex]?.items ?? []
+  () => layouts.value[props.pageIndex]?.items ?? []
 )
 
 /** 当前激活槽位在本页的排版项（未填写或不在本页时为 null） */

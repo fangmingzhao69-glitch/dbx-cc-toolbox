@@ -17,7 +17,7 @@ function base64(bytes) {
   return btoa(text);
 }
 
-export default function mount({ toast: notify, bridge, preferences }, panel) {
+export default function mount({ toast: notify, bridge, preferences, printing }, panel) {
   panel.innerHTML = template;
   const get = name => panel.querySelector('#inv-' + name);
   const list = get('list');
@@ -43,6 +43,8 @@ export default function mount({ toast: notify, bridge, preferences }, panel) {
   const checkedFiles = () => files.filter(file => file.selected);
   const describeError = error => error?.message || String(error);
   const title = file => file.path || file.name;
+  get('export').hidden=!printing
+  let confirmed
 
   async function invoke(method, params = {}, timeoutMs = 15000) {
     if (!available()) throw new Error('发票打印需要 DBX Windows x64 插件侧车');
@@ -62,7 +64,11 @@ export default function mount({ toast: notify, bridge, preferences }, panel) {
       }
       workspace = opened;
     }
-    try { return await invoke(method, { ...params, workspaceId: workspace.id }, timeoutMs); }
+    try {
+      const data={...params,workspaceId:workspace.id}
+      if(printing&&(method==='preview'||method==='file/preview'))return await printing.preview(method,data)
+      return await invoke(method,data,timeoutMs)
+    }
     catch (error) {
       if (describeError(error).includes('工作区已失效')) {
         workspace = undefined;
@@ -161,6 +167,8 @@ export default function mount({ toast: notify, bridge, preferences }, panel) {
     get('prev').disabled = !enabled || max === 0 || page <= 1;
     get('next').disabled = !enabled || max === 0 || page >= max;
     get('print').disabled = !enabled || !hasSelection || !get('printer').value || Boolean(job && !job.terminal);
+    get('export').disabled = !enabled || !hasSelection;
+    get('cancel').hidden = !printing || !job || job.terminal;
     get('zoom-reset').textContent = zoom + '%';
     for (const control of list.querySelectorAll('button,input')) control.disabled = busy || control.dataset.edge === 'true';
   }
@@ -414,8 +422,17 @@ export default function mount({ toast: notify, bridge, preferences }, panel) {
   });
   get('printer').addEventListener('change', updateControls);
   click('refresh', () => run(refreshPrinters, '正在读取打印机…'));
-  click('print', () => run(async () => {
-    const request = { files: selection(), settings: printSettings() };
+  click('export',()=>run(async()=>{
+    if(!workspace||!printing)return
+    const saved=await printing.save(workspace.id,{files:selection(),settings:{...printSettings(),copies:1}},'发票排版.pdf')
+    report(saved?'已导出排版 PDF（单份）':'已取消保存')
+  },'正在导出 PDF…'))
+  click('cancel',async()=>{
+    if(!job||job.terminal)return
+    try{job=await invoke('job/cancel',{jobId:job.id});showJob();recordJob();pollJob()}
+    catch(error){report(describeError(error),'error')}
+  })
+  const submit = (request) => run(async () => {
     try {
       job = await work('print', request);
     } catch (error) {
@@ -424,7 +441,26 @@ export default function mount({ toast: notify, bridge, preferences }, panel) {
     showJob();
     recordJob();
     pollJob();
-  }, '正在提交打印…'));
+  }, '正在提交打印…');
+  click('print',()=>{
+    try{
+      const request={files:selection(),settings:printSettings()}
+      if(!printing)return submit(request)
+      confirmed=request
+      get('summary').textContent=request.settings.printer+' · 每份 '+sheetCount()+' 页 × '+request.settings.copies+' 份'
+      get('confirm').hidden=false
+    }catch(error){report(describeError(error),'error')}
+  })
+  click('back',()=>{confirmed=undefined;get('confirm').hidden=true})
+  click('submit',()=>{
+    const request=confirmed
+    confirmed=undefined;get('confirm').hidden=true
+    if(!request||busy||job&&!job.terminal)return
+    try{
+      if(JSON.stringify(request)!==JSON.stringify({files:selection(),settings:printSettings()}))throw Error('选页或设置已变化，请重新确认')
+      return submit({...request,confirmed:true,requestId:crypto.getRandomValues(new Uint32Array(4)).join('-')})
+    }catch(error){report(describeError(error),'error')}
+  })
 
   const saveTemplates = async (next, selected) => {
     await preferences.write(templateKey, next);

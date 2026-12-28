@@ -1,13 +1,14 @@
 import {host} from './host'
 import {download} from './export'
 import {markdownInvoke} from './markdown-host'
+import {printing} from './printing'
 
 export const dataTools={
   jsonworkbench:'JSON 网格编辑',xml:'XML 数据解析',dbfstudio:'DBF 文件工作台',
   jsondiff:'JSON 内容比对',csvcompare:'CSV 内容比对',escape:'Escape 编解码',
   dataconvert:'数据格式转换',home:'首页数据概览',import:'临时数据建表',
   quicksheet:'快速建数据表',validation:'数据验证排查',drawboard:'自由画板',
-  diagrams:'流程图与架构图',markdown:'Markdown 编辑器',settings:'系统参数配置'
+  diagrams:'流程图与架构图',markdown:'Markdown 编辑器',invoice:'发票打印操作',printtools:'票据与证件排版',settings:'系统参数配置'
 } as const
 export type ToolId=keyof typeof dataTools
 type Instance={receive?:(payload:any)=>void;hide?:()=>void;show?:()=>void;dispose?:()=>Promise<void>|void}
@@ -66,7 +67,7 @@ export function createDataTools(container:HTMLElement,notify:(s:string)=>void,na
         await settings.flush()
       }
     }
-    return {toast:notify,bridge:host,settings:wrapped,host:api.createToolHost(host),
+    return {toast:notify,bridge:host,settings:wrapped,host:api.createToolHost(host),printing,
       showTool:(id:string)=>navigate(id==='csvviewer'?'csv':id),openJsonInParser:send,flush:settings.flush,
       async saveFile(name:string,type:string,data:Blob|Uint8Array|string){
         const blob=data instanceof Blob?data:new Blob([typeof data==='string'?data:data.slice()])
@@ -79,9 +80,16 @@ export function createDataTools(container:HTMLElement,notify:(s:string)=>void,na
     panel.className='tool-pane active'
     panel.hidden=true
     surface.append(panel)
-    const instance=Promise.all([shared,load('tools/'+id+'/index.js'),id==='import'?loadSpreadsheet():null]).then(([ctx,module])=>{
-      const result=module.default(id==='markdown'?{...ctx,bridge:{...host,invoke:markdownInvoke}}:ctx,panel)
-      if(id==='home')panel.querySelector('[data-goto="invoice"]')?.remove()
+    const instance=Promise.all([shared,load('tools/'+id+'/index.js'),id==='import'?loadSpreadsheet():id==='invoice'?load('shared/storage.js'):id==='printtools'?load('tools/printtools/print-style.js'):null]).then(([ctx,module,addon])=>{
+      if(id==='printtools'&&!surface.querySelector('#print-style')){
+        const style=document.createElement('style')
+        style.id='print-style'
+        style.textContent=addon.default
+        surface.prepend(style)
+      }
+      const options=id==='markdown'?{...ctx,bridge:{...host,invoke:markdownInvoke}}:
+        id==='invoice'?{...ctx,preferences:addon.createPreferences(host)}:ctx
+      const result=module.default(options,panel)
       if(id==='settings'){
         const revoke=document.createElement('button')
         revoke.textContent='撤销 Markdown 文件授权'

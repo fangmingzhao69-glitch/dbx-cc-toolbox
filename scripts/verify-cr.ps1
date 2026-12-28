@@ -9,20 +9,26 @@ try {
     if ($LASTEXITCODE) { throw 'Rust 单元测试失败' }
     & $cargo build --locked --release --manifest-path native/Cargo.toml
     if ($LASTEXITCODE) { throw 'Rust 编译失败' }
+    npm run build:print-tools
+    if ($LASTEXITCODE) { throw '票据工作台构建失败' }
     npm --prefix workbench run build
     if ($LASTEXITCODE) { throw '工作台构建失败' }
-    foreach ($script in 'scripts/package-cr.mjs','test-cr.mjs','test-cr-large.mjs','test-cr-recovery.mjs','test-cr-filter.mjs','test-cr-tools.mjs','test-cr-markdown.mjs','test-cr-editors.mjs') {
+    foreach ($script in 'scripts/package-cr.mjs','test-cr.mjs','test-cr-large.mjs','test-cr-recovery.mjs','test-cr-filter.mjs','test-cr-tools.mjs','test-cr-markdown.mjs','test-cr-editors.mjs','test-cr-print.mjs','test-cr-print-ui.mjs') {
         node $script
         if ($LASTEXITCODE) { throw "$script 失败" }
     }
     $previousBinary=$env:CC_JSON_SIDECAR_EXE
+    $priorSpool=$env:CC_CR_NO_SPOOL
     try {
+        $env:CC_CR_NO_SPOOL='1'
         $env:CC_JSON_SIDECAR_EXE=(Resolve-Path native/target/release/cc-toolbox.exe).Path
+        node test-invoice.mjs
+        if ($LASTEXITCODE) {throw 'Rust invoice regression failed'}
         node test-dbf-sidecar.mjs
         if ($LASTEXITCODE) {throw 'Rust DBF regression failed'}
         node test-markdown-sidecar.mjs
         if ($LASTEXITCODE) {throw 'Rust Markdown regression failed'}
-    } finally { $env:CC_JSON_SIDECAR_EXE=$previousBinary }
+    } finally { $env:CC_JSON_SIDECAR_EXE=$previousBinary; $env:CC_CR_NO_SPOOL=$priorSpool }
     node scripts/package-cr.mjs --compat
     if ($LASTEXITCODE) { throw 'Compatibility package failed' }
     if ($WithRuntime) {

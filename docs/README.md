@@ -7,6 +7,7 @@
 - [首批样机与验收记录](route-cr-progress.md)
 - [C2 数据工具迁移与兼容说明](route-cr-c2.md)
 - [C3 编辑、绘图与文件授权](route-cr-c3.md)
+- [C4 发票打印和票据排版迁移记录](route-cr-c4.md)
 
 ## 当前开发与维护
 

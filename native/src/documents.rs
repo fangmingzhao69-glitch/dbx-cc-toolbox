@@ -38,6 +38,7 @@ struct Slot {
     doc: Option<Arc<Doc>>,
 }
 pub struct Store {
+    printing: crate::print::Printing,
     markdown: crate::markdown::Markdown,
     dbf: crate::dbf::Dbf,
     dir: PathBuf,
@@ -54,6 +55,7 @@ impl Store {
         let dir = root.join("cr-preview/v1");
         fs::create_dir_all(&dir)?;
         Ok(Self {
+            printing: crate::print::Printing::default(),
             markdown: crate::markdown::Markdown::new(root.join("markdown-editor")),
             dbf: crate::dbf::Dbf::new(dir.clone()),
             dir,
@@ -79,6 +81,9 @@ impl Store {
         Ok(last)
     }
     pub fn request(&self, m: &str, p: &Value) -> R<Value> {
+        if let Some(method) = m.strip_prefix("invoice/") {
+            return self.printing.request(method, p);
+        }
         if let Some(method) = m.strip_prefix("markdown/") {
             return self.markdown.request(method, p);
         }

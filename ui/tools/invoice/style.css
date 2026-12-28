@@ -1,4 +1,5 @@
 .invoice-rows { padding: 8px; display: flex; flex-direction: column; gap: 6px; overflow: auto; }
+.invoice-workspace [hidden] { display:none!important; }
 .invoice-row { display: flex; gap: 6px; align-items: center; font-size: 14px; }
 .invoice-row input {
   padding: 4px 6px; border: 1px solid var(--border-strong); border-radius: 6px;

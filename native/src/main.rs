@@ -7,6 +7,7 @@ mod documents;
 mod filter;
 mod index;
 mod markdown;
+mod print;
 use documents::Store;
 
 impl PluginHandler for Store {
@@ -34,6 +35,9 @@ impl PluginHandler for Store {
     }
 }
 fn main() -> std::io::Result<()> {
+    if std::env::args().nth(1).as_deref() == Some("--cc-pdf") {
+        return print::pdf_worker().map_err(std::io::Error::other);
+    }
     if std::env::args().nth(1).as_deref() == Some("--cc-filter") {
         filter::worker();
         return Ok(());
@@ -66,6 +70,9 @@ fn main() -> std::io::Result<()> {
         PluginMetadata::new("com.cctoolbox.jsongrid.preview", env!("CARGO_PKG_VERSION")),
         |m, s| m.with_capability(format!("markdown/{s}")),
     );
+    let metadata = print::METHODS
+        .iter()
+        .fold(metadata, |m, k| m.with_capability(format!("invoice/{k}")));
     PluginServer::new(
         [
             "info",

@@ -77,7 +77,8 @@ try{
  await f.waitForSelector('section[aria-busy=false]')
  assert.ok(!requests.some(n=>n.includes('tools/')||n.includes('xlsx')))
  const ids=await f.$$eval('details button',buttons=>buttons.map(b=>b.dataset.tool))
- assert.equal(ids.length,15)
+ assert.equal(ids.length,17)
+ for(const id of ['drawboard','diagrams','markdown','invoice','printtools'])assert.ok(ids.includes(id))
  const show=async id=>{
    await f.$eval('[data-tool="'+id+'"]',el=>el.click())
    await f.waitForFunction(id=>document.querySelector('#data-tools').shadowRoot?.querySelector('#tool-'+id+':not([hidden])')?.childElementCount||document.querySelector('[role=alert]')?.innerText.includes('打开工具失败'),{},id)

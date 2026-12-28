@@ -82,7 +82,14 @@ export default `
     </details>
     <div class="invoice-controls">
       <button id="inv-print" type="button">打印所选</button>
+      <button type="button" id="inv-export" hidden>另存 PDF</button>
+      <button type="button" id="inv-cancel" hidden>取消任务</button>
       <span id="inv-job-message" class="hint" aria-live="polite"></span>
+    </div>
+    <div id="inv-confirm" class="invoice-controls" hidden>
+      <span id="inv-summary"></span>
+      <button type="button" id="inv-submit">确认提交</button>
+      <button type="button" id="inv-back">返回</button>
     </div>
     <progress id="inv-progress" max="1" value="0" aria-label="打印提交进度" hidden></progress>
     <details>

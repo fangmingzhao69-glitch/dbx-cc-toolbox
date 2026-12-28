@@ -1,4 +1,4 @@
-export default function mount({ saveFile }, panel) {
+export default function mount({ saveFile, printing }, panel) {
   const host = panel.ownerDocument.createElement('div');
   host.className = 'cc-print-tools cc-tool-theme';
   panel.replaceChildren(host);
@@ -17,7 +17,7 @@ export default function mount({ saveFile }, panel) {
       const entry = panel.ownerDocument.createElement('div');
       entry.className = 'cc-print-tools-app';
       host.appendChild(entry);
-      cleanup = await mountPrintTools(entry, { root: host, saveFile });
+      cleanup = await mountPrintTools(entry, { root: host, saveFile, printing });
       if (disposed) cleanup();
       else status.remove();
     } catch (error) {

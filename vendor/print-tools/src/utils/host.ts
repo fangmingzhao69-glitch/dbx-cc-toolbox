@@ -36,8 +36,16 @@ let integration: HostIntegration | undefined
 
 export interface HostIntegration {
   root: HTMLElement
+  printing?: {
+    parse(file:File):Promise<import('../types').ParsedPage[]>
+    warp(canvas:HTMLCanvasElement,corners:import('../types').Corner[]):Promise<HTMLCanvasElement>
+    layout(spec:unknown):Promise<{pages:import('../types').LayoutPage[]}>
+    exportPdf(spec:unknown,sources:HTMLCanvasElement[],watermark:HTMLCanvasElement|undefined,name:string):Promise<boolean>
+  }
   saveFile(name: string, type: string, data: Blob): Promise<boolean>
 }
+
+export function nativePrinting(){return integration?.printing}
 
 export function printRoot(): HTMLElement { return integration?.root ?? document.body }
 export function isEmbedded(): boolean { return !!integration }

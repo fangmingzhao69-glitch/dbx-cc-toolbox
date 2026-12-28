@@ -52,7 +52,7 @@ try{
  await f.waitForSelector('section[aria-busy=false]')
  assert.ok(!requests.some(n=>n.includes('tools/')||n.includes('xlsx')))
  const ids=await f.$$eval('details button',buttons=>buttons.map(b=>b.dataset.tool))
- assert.equal(ids.length,15)
+ assert.equal(ids.length,17)
  const src='{"a.b":[{"name":"Before","id":9007199254740993}]}'
  await f.$eval('textarea',(e,text)=>{e.value=text;e.dispatchEvent(new Event('input'))},src)
  await f.waitForFunction(()=>document.querySelector('[role=status]').textContent==='草稿已保存')
@@ -80,7 +80,7 @@ try{
    if(alert?.includes('打开工具失败'))throw Error(id+' '+alert)
    console.log('PASS mount',id)
  }
- for(const id of ids.filter(id=>!['markdown','drawboard','diagrams'].includes(id)))await show(id)
+ for(const id of ids.filter(id=>!['markdown','drawboard','diagrams','invoice','printtools'].includes(id)))await show(id)
  const read=selector=>f.evaluate(sel=>{
    const el=document.querySelector('#data-tools').shadowRoot.querySelector(sel)
    return el.value??el.textContent

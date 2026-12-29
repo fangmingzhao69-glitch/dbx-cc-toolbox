@@ -85,6 +85,22 @@ try{
  await page.$eval('iframe',el=>el.width=1440)
  await f.waitForSelector('.sidebar:not(.compact):not(.overlay)')
  console.log('PASS sidebar categories, pins, preferences, shortcut, search, keyboard, responsive drawer')
+ const gridRoot='.unified-grid >>> '
+ await f.waitForSelector(gridRoot+'.cm-content')
+ assert.equal(await f.$(gridRoot+'.app-header'),null)
+ const metrics=await f.$eval('.unified-grid',el=>{
+   const root=el.shadowRoot
+   const box=sel=>root.querySelector(sel).getBoundingClientRect()
+   return {top:box('.workbench').top-el.getBoundingClientRect().top,
+     chrome:el.clientHeight-box('.workbench').height,
+     clipped:box('.menu-anchor').right>el.getBoundingClientRect().right}
+ })
+ assert.ok(metrics.top<=40 && metrics.chrome<=64 && !metrics.clipped,JSON.stringify(metrics))
+ await f.click(gridRoot+'.document-toolbar button[aria-label="切换语言"]')
+ await f.waitForSelector(gridRoot+'button[aria-label="Switch language"]')
+ await f.click(gridRoot+'button[aria-label="Switch language"]')
+ await f.waitForSelector(gridRoot+'button[aria-label="切换语言"]')
+ console.log('PASS compact JSON layout and language toggle')
  const src='{"a.b":[{"name":"Before","id":9007199254740993}]}'
  assert.ok(!ids.includes('jsonworkbench'))
  const paste=async text=>{

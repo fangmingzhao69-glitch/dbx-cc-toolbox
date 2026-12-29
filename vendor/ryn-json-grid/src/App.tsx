@@ -331,19 +331,20 @@ export function App({ integration, incoming, retry }: {
   };
   const viewProps = (view: ReturnType<typeof useViewSession>, active: boolean): Omit<ViewProps, 'value'> => ({ revision: doc.text, path: [], selected: view.selected, onSelect: view.select, onEdit: requestEdit, onRename: rename, onCommit: (path, next) => run(() => doc.apply(current => setAt(current, path, next))), onAction: action, query: view.query, filter: view.filter, expansion: view.expansion, expansionVersion: view.expansionVersion, disabled: !bridge || busy || !structured || !active, active: active && structured, locale });
 
-  return <div className={`app ${dragging ? 'resizing' : ''}`}>
-    <header className="app-header">
+  const languageButton = <IconButton label={t.language} onClick={() => setLocale(current => current === 'zh-CN' ? 'en' : 'zh-CN')}><span className="locale-label">{locale === 'zh-CN' ? '中' : 'EN'}</span></IconButton>;
+  return <div data-unified={unified ? true : undefined} className={`app ${dragging ? 'resizing' : ''}`}>
+    {!unified && <header className="app-header">
       <div className="brand-mark"><Grid2X2 size={20} strokeWidth={1.8} /></div>
-      <div className="brand"><strong>{unified?'JSON 网格':'JSON Grid'}</strong><span>{t.changes}</span></div>
+      <div className="brand"><strong>JSON Grid</strong><span>{t.changes}</span></div>
       <span className="privacy-label"><ShieldCheck size={13} />{t.local}</span>
       <div className="header-actions">
-        {integration && !unified && <button type="button" className="text-button" disabled={!bridge || busy || !structured} onClick={() => integration.openInParser({ name, text: doc.text })}>
+        {integration && <button type="button" className="text-button" disabled={!bridge || busy || !structured} onClick={() => integration.openInParser({ name, text: doc.text })}>
           {locale === 'zh-CN' ? '送到 JSON 解析' : 'Open in JSON parser'}
         </button>}
-        <IconButton label={t.language} onClick={() => setLocale(current => current === 'zh-CN' ? 'en' : 'zh-CN')}><span className="locale-label">{locale === 'zh-CN' ? '中' : 'EN'}</span></IconButton>
+        {languageButton}
         {!bridge?.embedded && <IconButton label={t.theme} onClick={() => setAppearance(current => current === 'light' ? 'dark' : 'light')}>{appearance === 'light' ? <Moon size={iconsize} /> : <Sun size={iconsize} />}</IconButton>}
       </div>
-    </header>
+    </header>}
 
     <div className="document-toolbar">
       <div className="filename"><FileJson size={16} /><span>{name}</span><span className="file-badge">JSON</span></div>
@@ -355,6 +356,7 @@ export function App({ integration, incoming, retry }: {
         <IconButton label={t.redo} disabled={!doc.canRedo || busy} onClick={doc.redo}><Redo2 size={15} /></IconButton>
         <div className="toolbar-divider" />
         <button className="primary-button" onClick={() => run(() => exportJSON())} disabled={!structured || !bridge?.canSave || busy}><Download size={14} /><span>{t.save}</span></button>
+        {unified && languageButton}
         <div className="menu-anchor">
           <IconButton label={t.tools} active={menu} onClick={() => setMenu(!menu)}><MoreHorizontal size={18} /></IconButton>
           {menu && <><div className="menu-scrim" onClick={() => setMenu(false)} /><div className="dropdown tools-menu">

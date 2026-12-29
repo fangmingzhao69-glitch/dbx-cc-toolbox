@@ -34,6 +34,12 @@ export function mountJsonWorkbench(host: HTMLElement, options: Options) {
       }
       .jg-tool-root { position: relative; }
       .app { height: 100%; min-width: 0; }
+      .app[data-unified] .document-toolbar { height: 40px; padding-inline: 6px; }
+      .app[data-unified] .workbench { margin-inline: 0; }
+      .app[data-unified] .app-footer { height: 24px; padding-inline: 6px; }
+      @container (max-width: 460px) {
+        .app[data-unified] .file-badge { display: none; }
+      }
       .app-header { min-width: 0; height: 46px; padding-inline: 14px; }
       .app-header .brand span, .app-header .privacy-label { display: none; }
       .app .primary-button { background: var(--cc-tool-accent); color: var(--cc-tool-accent-ink); }

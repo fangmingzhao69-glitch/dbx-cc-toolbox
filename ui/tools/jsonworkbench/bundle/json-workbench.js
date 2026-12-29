@@ -27415,11 +27415,19 @@ function OS({ integration: e, incoming: t, retry: n } = {}) {
 		disabled: !c || De || !Ke || !t,
 		active: t && Ke,
 		locale: u
+	}), at = /* @__PURE__ */ (0, Q.jsx)(ES, {
+		label: M.language,
+		onClick: () => d((e) => e === "zh-CN" ? "en" : "zh-CN"),
+		children: /* @__PURE__ */ (0, Q.jsx)("span", {
+			className: "locale-label",
+			children: u === "zh-CN" ? "中" : "EN"
+		})
 	});
 	return /* @__PURE__ */ (0, Q.jsxs)("div", {
+		"data-unified": r ? !0 : void 0,
 		className: `app ${je ? "resizing" : ""}`,
 		children: [
-			/* @__PURE__ */ (0, Q.jsxs)("header", {
+			!r && /* @__PURE__ */ (0, Q.jsxs)("header", {
 				className: "app-header",
 				children: [
 					/* @__PURE__ */ (0, Q.jsx)("div", {
@@ -27431,7 +27439,7 @@ function OS({ integration: e, incoming: t, retry: n } = {}) {
 					}),
 					/* @__PURE__ */ (0, Q.jsxs)("div", {
 						className: "brand",
-						children: [/* @__PURE__ */ (0, Q.jsx)("strong", { children: r ? "JSON 网格" : "JSON Grid" }), /* @__PURE__ */ (0, Q.jsx)("span", { children: M.changes })]
+						children: [/* @__PURE__ */ (0, Q.jsx)("strong", { children: "JSON Grid" }), /* @__PURE__ */ (0, Q.jsx)("span", { children: M.changes })]
 					}),
 					/* @__PURE__ */ (0, Q.jsxs)("span", {
 						className: "privacy-label",
@@ -27440,7 +27448,7 @@ function OS({ integration: e, incoming: t, retry: n } = {}) {
 					/* @__PURE__ */ (0, Q.jsxs)("div", {
 						className: "header-actions",
 						children: [
-							e && !r && /* @__PURE__ */ (0, Q.jsx)("button", {
+							e && /* @__PURE__ */ (0, Q.jsx)("button", {
 								type: "button",
 								className: "text-button",
 								disabled: !c || De || !Ke,
@@ -27450,14 +27458,7 @@ function OS({ integration: e, incoming: t, retry: n } = {}) {
 								}),
 								children: u === "zh-CN" ? "送到 JSON 解析" : "Open in JSON parser"
 							}),
-							/* @__PURE__ */ (0, Q.jsx)(ES, {
-								label: M.language,
-								onClick: () => d((e) => e === "zh-CN" ? "en" : "zh-CN"),
-								children: /* @__PURE__ */ (0, Q.jsx)("span", {
-									className: "locale-label",
-									children: u === "zh-CN" ? "中" : "EN"
-								})
-							}),
+							at,
 							!c?.embedded && /* @__PURE__ */ (0, Q.jsx)(ES, {
 								label: M.theme,
 								onClick: () => p((e) => e === "light" ? "dark" : "light"),
@@ -27514,6 +27515,7 @@ function OS({ integration: e, incoming: t, retry: n } = {}) {
 							disabled: !Ke || !c?.canSave || De,
 							children: [/* @__PURE__ */ (0, Q.jsx)(Ny, { size: 14 }), /* @__PURE__ */ (0, Q.jsx)("span", { children: M.save })]
 						}),
+						r && at,
 						/* @__PURE__ */ (0, Q.jsxs)("div", {
 							className: "menu-anchor",
 							children: [/* @__PURE__ */ (0, Q.jsx)(ES, {
@@ -28075,7 +28077,7 @@ var kS = ":root{font-family:var(--font-sans,-apple-system,BlinkMacSystemFont,\"S
 // src/embed.tsx
 function jS(e, t) {
 	let n = e.attachShadow({ mode: "open" }), r = e.ownerDocument.createElement("style");
-	r.textContent = kS.replaceAll(":root[data-appearance=dark]", ":host([data-appearance=dark])").replaceAll(":root", ":host").replace("html,body,#root", ".jg-tool-root").replace("body{color:", ".jg-tool-root{color:").replaceAll(/@media(?=\s*\((?:max-width\s*:|width\s*<=))/g, "@container") + AS + "\n      :host { display: block; flex: 1; min-width: 0; min-height: 0; position: relative; container-type: inline-size; }\n      :host([data-appearance]) {\n        font-family: var(--cc-tool-font);\n        font-size: 14px;\n        --font-mono: var(--cc-tool-mono);\n        --jg-bg: var(--cc-tool-bg);\n        --jg-panel: var(--cc-tool-surface);\n        --jg-table-header: var(--cc-tool-header);\n        --jg-fg: var(--cc-tool-text);\n        --jg-muted: var(--cc-tool-muted);\n        --jg-border: var(--cc-tool-border);\n        --jg-hover: var(--cc-tool-raised);\n        --jg-accent: var(--cc-tool-accent);\n        --jg-accent-soft: var(--cc-tool-header);\n        --jg-danger: var(--cc-tool-danger);\n        --jg-shadow: var(--cc-tool-shadow);\n      }\n      .jg-tool-root { position: relative; }\n      .app { height: 100%; min-width: 0; }\n      .app-header { min-width: 0; height: 46px; padding-inline: 14px; }\n      .app-header .brand span, .app-header .privacy-label { display: none; }\n      .app .primary-button { background: var(--cc-tool-accent); color: var(--cc-tool-accent-ink); }\n      .app :is(.text-button, .icon-button, .primary-button) {\n        min-height: var(--cc-tool-control); border-radius: var(--cc-tool-radius);\n      }\n      .app .jg-string { color: var(--cc-tool-accent); }\n      .app .jg-number { color: var(--cc-tool-number); }\n      .app .jg-boolean { color: var(--cc-tool-boolean); }\n      .jg-tool-root .boot-overlay,\n      .jg-tool-root .modal-backdrop, .jg-tool-root .toast { position: absolute; }\n      @container (max-width: 640px) {\n        .app-header .header-actions { flex-shrink: 0; }\n      }\n    ";
+	r.textContent = kS.replaceAll(":root[data-appearance=dark]", ":host([data-appearance=dark])").replaceAll(":root", ":host").replace("html,body,#root", ".jg-tool-root").replace("body{color:", ".jg-tool-root{color:").replaceAll(/@media(?=\s*\((?:max-width\s*:|width\s*<=))/g, "@container") + AS + "\n      :host { display: block; flex: 1; min-width: 0; min-height: 0; position: relative; container-type: inline-size; }\n      :host([data-appearance]) {\n        font-family: var(--cc-tool-font);\n        font-size: 14px;\n        --font-mono: var(--cc-tool-mono);\n        --jg-bg: var(--cc-tool-bg);\n        --jg-panel: var(--cc-tool-surface);\n        --jg-table-header: var(--cc-tool-header);\n        --jg-fg: var(--cc-tool-text);\n        --jg-muted: var(--cc-tool-muted);\n        --jg-border: var(--cc-tool-border);\n        --jg-hover: var(--cc-tool-raised);\n        --jg-accent: var(--cc-tool-accent);\n        --jg-accent-soft: var(--cc-tool-header);\n        --jg-danger: var(--cc-tool-danger);\n        --jg-shadow: var(--cc-tool-shadow);\n      }\n      .jg-tool-root { position: relative; }\n      .app { height: 100%; min-width: 0; }\n      .app[data-unified] .document-toolbar { height: 40px; padding-inline: 6px; }\n      .app[data-unified] .workbench { margin-inline: 0; }\n      .app[data-unified] .app-footer { height: 24px; padding-inline: 6px; }\n      @container (max-width: 460px) {\n        .app[data-unified] .file-badge { display: none; }\n      }\n      .app-header { min-width: 0; height: 46px; padding-inline: 14px; }\n      .app-header .brand span, .app-header .privacy-label { display: none; }\n      .app .primary-button { background: var(--cc-tool-accent); color: var(--cc-tool-accent-ink); }\n      .app :is(.text-button, .icon-button, .primary-button) {\n        min-height: var(--cc-tool-control); border-radius: var(--cc-tool-radius);\n      }\n      .app .jg-string { color: var(--cc-tool-accent); }\n      .app .jg-number { color: var(--cc-tool-number); }\n      .app .jg-boolean { color: var(--cc-tool-boolean); }\n      .jg-tool-root .boot-overlay,\n      .jg-tool-root .modal-backdrop, .jg-tool-root .toast { position: absolute; }\n      @container (max-width: 640px) {\n        .app-header .header-actions { flex-shrink: 0; }\n      }\n    ";
 	let i = e.ownerDocument.createElement("div");
 	i.className = "jg-tool-root", n.append(r, i);
 	let a = (0, v.createRoot)(i), o = {

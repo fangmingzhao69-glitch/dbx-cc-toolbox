@@ -6,15 +6,15 @@
     "name": "CC 工具箱自托管仓库",
     "homepage": "https://fangmingzhao69-glitch.github.io/dbx-cc-toolbox/catalog/index.json"
   },
-  "generatedAt": "2026-12-28T12:48:53.601Z",
+  "generatedAt": "2026-12-29T01:42:33.589Z",
   "plugins": [
     {
       "id": "com.cctoolbox.jsongrid",
       "name": "CC 工具箱 · JSON 解析",
-      "description": "Rust 本地工作台，提供 JSON、CSV、DBF、XML、格式转换、Markdown、离线绘图和票据排版等 20 个工具。",
+      "description": "Rust 本地工作台，提供 JSON 自动排版与多页签网格、CSV、DBF、XML、格式转换、Markdown、离线绘图和票据排版等 20 个工具。",
       "publisher": "cctoolbox",
       "license": "Apache-2.0",
-      "icon": "https://fangmingzhao69-glitch.github.io/dbx-cc-toolbox/plugins/com.cctoolbox.jsongrid/0.3.0/plugin.svg",
+      "icon": "https://fangmingzhao69-glitch.github.io/dbx-cc-toolbox/plugins/com.cctoolbox.jsongrid/0.3.1/plugin.svg",
       "tags": [
         "json",
         "grid",
@@ -28,20 +28,20 @@
         "host.filesystem",
         "host.clipboard:read"
       ],
-      "source": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/tree/v0.3.0",
-      "latestVersion": "0.3.0",
+      "source": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/tree/v0.3.1",
+      "latestVersion": "0.3.1",
       "versions": [
         {
-          "version": "0.3.0",
-          "releasedAt": "2026-12-28T12:48:53.601Z",
-          "releaseNotes": "# CC 工具箱 0.3.0 · Windows x64\n\n本次更新沿用原插件身份和签名。20 个工具入口统一到新工作台，JSON、CSV 和拆分编辑器可直接打开，其他工具从“更多工具”或 Ctrl+Shift+K 搜索。\n\n- Rust 后端负责文档、草稿、文件处理、任务、筛选和排版。大 JSON 按页浏览，支持嵌套子表、原文定位和网格编辑回传。CSV 支持 GB18030、带 BOM 的 UTF-16、宽表翻列和完整导出。\n- DBF 保留原连接类型，写回前核对目标并备份。原连接升级后先以只读方式恢复，需要写入时重新连接。Markdown 支持会话恢复和 HTML、Word、PNG、PDF 导出。\n- 发票、车票和证件支持 PDF 导出、份数、黑白、偏移及校正。实体打印和系统队列取消尚未进行实机验收，建议先核对导出的 PDF。\n- 首次打开在独立目录迁移旧草稿，保留旧版原件。请先保存并关闭旧工作台。回退时旧版只看得到原有数据，新增内容请先另存。DBX 0.6.54 及以上使用完整包。",
+          "version": "0.3.1",
+          "releasedAt": "2026-12-29T01:42:33.589Z",
+          "releaseNotes": "# CC 工具箱 0.3.1\n\n- JSON 解析与网格编辑合并为同一入口。左侧源码、右侧网格或树形视图联动，修改后直接保存当前页签草稿。\n- 粘贴合法 JSON 自动格式化和解析，保留大整数。输入不完整时保留原文并显示错误。\n- 点“＋ 新建”可同时处理多份 JSON。各页签独立保留内容与分栏，当前打开的工作区最多 50 个页签。\n- 鼠标放在右侧宽表上，使用滚轮左右倾斜或 Shift + 滚轮进行横向滚动。\n- “分页查看”保留大文档浏览与重复键查看。高级筛选和 CSV 导出仍在同一工作台。",
           "artifacts": [
             {
               "target": "windows-x64",
-              "url": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/releases/download/repo-v0.3.0/com.cctoolbox.jsongrid-0.3.0-windows-x64.signed.dbxp",
-              "sha256": "2965d0fc04a653ede6fa75279e5c0f2c32a6d75f24752a90fea69d75d185b7be",
+              "url": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/releases/download/repo-v0.3.1/com.cctoolbox.jsongrid-0.3.1-windows-x64.signed.dbxp",
+              "sha256": "90a19bd5e88d649d9b9c3ff62b23accb7cdd4f050c35d89b9bc583fa32e4717a",
               "signingKeyId": "cctoolbox-local-2026",
-              "size": 30889779
+              "size": 30891054
             }
           ]
         }
@@ -49,7 +49,7 @@
       "localizations": {
         "zh-CN": {
           "name": "CC 工具箱 · JSON 解析",
-          "description": "Rust 本地工作台，提供 JSON、CSV、DBF、XML、格式转换、Markdown、离线绘图和票据排版等 20 个工具。"
+          "description": "Rust 本地工作台，提供 JSON 自动排版与多页签网格、CSV、DBF、XML、格式转换、Markdown、离线绘图和票据排版等 20 个工具。"
         }
       }
     }

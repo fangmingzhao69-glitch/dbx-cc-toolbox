@@ -64,6 +64,7 @@ try{
   assert.equal(await frame.$eval('textarea',e=>e.value),'林')
   assert.ok(!calls.some(([,name])=>name==='json'))
   await tab(1)
+  await frame.click('.toggle-view');await idle()
   await frame.$eval('textarea',el=>{
     el.value='{"金额":12345678901234567890,"金额":[[2,3]]}'
     el.dispatchEvent(new Event('input'))
@@ -143,7 +144,8 @@ try{
   await frame.waitForFunction(()=>document.querySelector('.tabs').textContent.includes('DBX 上下文'))
   assert.equal(await frame.$eval('textarea',e=>e.value),activeBefore)
   await frame.click('.tab:last-of-type button');await idle()
-  assert.equal(await frame.$eval('textarea',e=>e.value),'{"id":1234567890123456789}')
+  await frame.waitForSelector('.unified-grid >>> .cm-content')
+  assert.match(await frame.$eval('.unified-grid >>> .cm-content',e=>e.textContent),/1234567890123456789/)
   await tab(3)
   await frame.type('textarea[aria-label="右侧正文"]','关闭保存')
   await frame.evaluate(()=>window.flush())

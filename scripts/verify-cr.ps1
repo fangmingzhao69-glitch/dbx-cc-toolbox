@@ -9,6 +9,8 @@ try {
     if ($LASTEXITCODE) { throw 'Rust 单元测试失败' }
     & $cargo build --locked --release --manifest-path native/Cargo.toml
     if ($LASTEXITCODE) { throw 'Rust 编译失败' }
+    npm run build:json-workbench
+    if ($LASTEXITCODE) { throw 'JSON 网格构建失败' }
     npm run build:print-tools
     if ($LASTEXITCODE) { throw '票据工作台构建失败' }
     npm --prefix workbench run build

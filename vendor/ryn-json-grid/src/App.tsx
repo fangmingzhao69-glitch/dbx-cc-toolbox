@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import CodeMirror from '@uiw/react-codemirror';
 import { json } from '@codemirror/lang-json';
 import { foldGutter } from '@codemirror/language';
@@ -32,6 +32,12 @@ function displayBytes(bytes: number) { return bytes < 1024 ? `${bytes} B` : byte
 export type ToolboxDocument = { name: string; text: string };
 export type ToolboxIntegration = HostIntegration & {
   shadow: ShadowRoot;
+  unified?: {
+    initial: ToolboxDocument; ratio: number;
+    change(text: string): void;
+    resize(value: number): void;
+    paged(text: string): void;
+  };
   useToolboxTheme(): Appearance;
   openInParser(document: ToolboxDocument): void;
 };
@@ -41,12 +47,35 @@ export function App({ integration, incoming, retry }: {
   incoming?: ToolboxDocument;
   retry?: () => void;
 } = {}) {
-  const doc = useDocument(SAMPLE);
+  const unified = integration?.unified;
+  const doc = useDocument(unified?.initial.text ?? SAMPLE);
+  const lastText = useRef(doc.text);
+  useEffect(() => {
+    if (unified && doc.error?.includes('Duplicate object key') && doc.text === unified.initial.text) unified.paged(doc.text);
+  }, [unified, doc.error, doc.text]);
+  useLayoutEffect(() => {
+    if (unified && doc.text !== lastText.current) {
+      lastText.current = doc.text;
+      unified.change(doc.text);
+    }
+  }, [doc.text, unified]);
+  const importText = (raw: string) => {
+    if (!unified) { doc.edit(raw); return; }
+    if (byteSize(raw) > MAX_FILE_BYTES) { notify('JSON 超过 64 MiB，已保留原文档'); return; }
+    if (byteSize(raw) > 1024 * 1024) { unified.paged(raw); return; }
+    doc.edit(raw);
+    try {
+      const formatted = stringifyJson(parseJson(raw), 2);
+      if (formatted !== raw && byteSize(formatted) <= MAX_FILE_BYTES) doc.edit(formatted);
+    } catch (e) {
+      if (String(e).includes('Duplicate object key')) unified.paged(raw);
+    }
+  };
   const value = doc.value;
   const [bridge, setBridge] = useState<Bridge | null>(null);
   const [locale, setLocale] = useState<Locale>('zh-CN');
   const [appearance, setAppearance] = useState<Appearance>('light');
-  const [name, setName] = useState('orders.json');
+  const [name, setName] = useState(unified?.initial.name ?? 'orders.json');
   const [tab, setTab] = useState<'grid' | 'tree'>('grid');
   const gridSession = useViewSession(value), treeSession = useViewSession(value);
   const session = tab === 'grid' ? gridSession : treeSession;
@@ -54,7 +83,7 @@ export function App({ integration, incoming, retry }: {
   const [viewEpoch, setViewEpoch] = useState(0);
   const lastScrolledSelection = useRef('');
   const [layout, setLayout] = useState<'split' | 'source' | 'view'>('split');
-  const [split, setSplit] = useState(37);
+  const [split, setSplit] = useState(unified?.ratio ?? 37);
   const [fontSize, setFontSize] = useState(13);
   const [draftEnabled, setDraftEnabled] = useState(false);
   const [draftStatus, setDraftStatus] = useState('draftOff');
@@ -85,7 +114,7 @@ export function App({ integration, incoming, retry }: {
   const resetLocation = () => { gridSession.reset(); treeSession.reset(); setViewEpoch(epoch => epoch + 1); };
   const load = (file: { name: string; text: string }, epoch = importEpoch.current) => {
     if (epoch !== importEpoch.current) return;
-    doc.edit(file.text); setName(file.name); setModal(null); resetLocation();
+    importText(file.text); setName(file.name); setModal(null); resetLocation();
   };
 
   useEffect(() => {
@@ -93,12 +122,12 @@ export function App({ integration, incoming, retry }: {
     void (async () => {
       const next = await createBridge(integration);
       const prefs = await next.getState<Preferences>('preferences.v1').catch(() => null);
-      const saved = prefs?.draft && !next.host?.context?.newQuery ? await readDraft(next).catch(() => null) : null;
+      const saved = !unified && prefs?.draft && !next.host?.context?.newQuery ? await readDraft(next).catch(() => null) : null;
       if (!live) return;
       setLocale(next.locale); setAppearance(integration?.useToolboxTheme() ?? next.appearance);
-      if (prefs?.split && prefs.split >= 20 && prefs.split <= 80) setSplit(prefs.split);
+      if (!unified && prefs?.split && prefs.split >= 20 && prefs.split <= 80) setSplit(prefs.split);
       if (prefs?.fontSize && prefs.fontSize >= 11 && prefs.fontSize <= 20) setFontSize(prefs.fontSize);
-      setDraftEnabled(prefs?.draft === true);
+      setDraftEnabled(!unified && prefs?.draft === true);
       if (saved) { doc.edit(saved.text); setName(saved.name); }
       activeIdentity.current = next.instanceId;
       setBridge(next);
@@ -157,7 +186,7 @@ export function App({ integration, incoming, retry }: {
     return () => { live = false; };
   }, [bridge]);
   useEffect(() => {
-    if (!bridge?.canStore) return;
+    if (unified || !bridge?.canStore) return;
     const epoch = importEpoch.current;
     const timer = setTimeout(() => { void bridge.putState('preferences.v1', { split, draft: draftEnabled, fontSize }).catch(cause => { if (epoch === importEpoch.current) error(cause); }); }, 300);
     return () => clearTimeout(timer);
@@ -275,7 +304,7 @@ export function App({ integration, incoming, retry }: {
       if (event.key === 'Escape') setMenu(false);
       if (!(event.metaKey || event.ctrlKey)) return;
       if (event.key.toLowerCase() === 'f') { event.preventDefault(); searchInput.current?.focus(); searchInput.current?.select(); }
-      if (event.key.toLowerCase() === 's') { event.preventDefault(); run(() => exportJSON()); }
+      if (!unified && event.key.toLowerCase() === 's') { event.preventDefault(); run(() => exportJSON()); }
       const target = event.target;
       if (target instanceof Element && target.closest('input,select,textarea') && !target.closest('.cm-editor')) return;
       if (event.key.toLowerCase() === 'z') { event.preventDefault(); if (event.shiftKey) doc.redo(); else doc.undo(); }
@@ -305,10 +334,10 @@ export function App({ integration, incoming, retry }: {
   return <div className={`app ${dragging ? 'resizing' : ''}`}>
     <header className="app-header">
       <div className="brand-mark"><Grid2X2 size={20} strokeWidth={1.8} /></div>
-      <div className="brand"><strong>JSON Grid</strong><span>{t.changes}</span></div>
+      <div className="brand"><strong>{unified?'JSON 网格':'JSON Grid'}</strong><span>{t.changes}</span></div>
       <span className="privacy-label"><ShieldCheck size={13} />{t.local}</span>
       <div className="header-actions">
-        {integration && <button type="button" className="text-button" disabled={!bridge || busy || !structured} onClick={() => integration.openInParser({ name, text: doc.text })}>
+        {integration && !unified && <button type="button" className="text-button" disabled={!bridge || busy || !structured} onClick={() => integration.openInParser({ name, text: doc.text })}>
           {locale === 'zh-CN' ? '送到 JSON 解析' : 'Open in JSON parser'}
         </button>}
         <IconButton label={t.language} onClick={() => setLocale(current => current === 'zh-CN' ? 'en' : 'zh-CN')}><span className="locale-label">{locale === 'zh-CN' ? '中' : 'EN'}</span></IconButton>
@@ -336,9 +365,9 @@ export function App({ integration, incoming, retry }: {
             <button onClick={() => { load({ name: 'orders.json', text: SAMPLE }); setMenu(false); }}>{t.sample}</button>
             <button onClick={() => { load({ name: t.untitled, text: '' }); setMenu(false); }}>{t.clear}</button>
             <div className="dropdown-divider" />
-            <label className="menu-check"><input type="checkbox" checked={draftEnabled} disabled={!bridge?.canStore} onChange={event => { draftIntent.current++; setDraftEnabled(event.target.checked); if (!event.target.checked) { setDraftStatus('draftOff'); if (bridge) run(() => clearDraft(bridge)); } }} />{t.draft}</label>
+            {!unified && <><label className="menu-check"><input type="checkbox" checked={draftEnabled} disabled={!bridge?.canStore} onChange={event => { draftIntent.current++; setDraftEnabled(event.target.checked); if (!event.target.checked) { setDraftStatus('draftOff'); if (bridge) run(() => clearDraft(bridge)); } }} />{t.draft}</label>
             <p className="menu-hint">{t.draftInfo}</p>
-            <button onClick={() => { draftIntent.current++; setDraftEnabled(false); setDraftStatus('draftOff'); setMenu(false); if (bridge) run(() => clearDraft(bridge)); }}>{t.clearDraft}</button>
+            <button onClick={() => { draftIntent.current++; setDraftEnabled(false); setDraftStatus('draftOff'); setMenu(false); if (bridge) run(() => clearDraft(bridge)); }}>{t.clearDraft}</button></>}
             <label className="font-control">{t.fontSize}<input type="number" min="11" max="20" value={fontSize} onChange={event => setFontSize(Math.max(11, Math.min(20, Number(event.target.value) || 13)))} /></label>
           </div></>}
         </div>
@@ -350,12 +379,15 @@ export function App({ integration, incoming, retry }: {
         <div className="pane-header"><div className="pane-title"><Braces size={14} />{t.source}<span className="source-label">JSON</span></div>
           <div className="pane-actions"><button className="subtle-button" disabled={!structured} onClick={() => run(() => doc.edit(stringifyJson(value!, 2)))}>{t.format}</button><button className="subtle-button" disabled={!structured} onClick={() => run(() => doc.edit(stringifyJson(value!)))}>{t.minify}</button><IconButton label={layout === 'source' ? t.split : t.focusSource} onClick={() => setLayout(layout === 'source' ? 'split' : 'source')}>{layout === 'source' ? <Minimize2 size={13} /> : <Maximize2 size={13} />}</IconButton></div>
         </div>
-        <div className="editor-wrap"><CodeMirror root={integration?.shadow} value={doc.text} readOnly={busy} height="100%" theme={appearance} extensions={editorExtensions} basicSetup={{ history: false, foldGutter: false, highlightActiveLine: true, autocompletion: false }} onChange={text => doc.edit(text, true)} onCreateEditor={view => { editorRef.current = view; }} aria-label={t.source} /></div>
+        <div className="editor-wrap"><CodeMirror root={integration?.shadow} value={doc.text} readOnly={busy} height="100%" theme={appearance} extensions={editorExtensions} basicSetup={{ history: false, foldGutter: false, highlightActiveLine: true, autocompletion: false }} onChange={(text, update) => {
+          if (unified && update.transactions.some(tr => tr.isUserEvent('input.paste'))) importText(text);
+          else doc.edit(text, true);
+        }} onCreateEditor={view => { editorRef.current = view; }} aria-label={t.source} /></div>
         <div className={`source-status ${doc.error ? 'invalid' : ''}`}><span>{doc.error ? <X size={12} /> : <Check size={12} />}{doc.error ? t.invalid : structured ? t.valid : 'JSON'}</span><span>{doc.text.split('\n').length} {t.lines}</span></div>
         {doc.error && <div className="parse-error" role="alert">{doc.error}</div>}
       </section>
 
-      <ResizeHandle className="resize-handle" label={t.split} value={split} min={20} max={80} step={2} onChange={setSplit} onDragging={setDragging} onDoubleClick={() => setSplit(37)} axis={() => (integration?.shadow.host.clientWidth ?? window.innerWidth) <= 640 ? 'y' : 'x'} scale={() => { const rect = workbench.current!.getBoundingClientRect(); return ((integration?.shadow.host.clientWidth ?? window.innerWidth) <= 640 ? rect.height : rect.width) / 100; }} />
+      <ResizeHandle className="resize-handle" label={t.split} value={split} min={20} max={80} step={2} onChange={v => { setSplit(v); unified?.resize(v); }} onDragging={setDragging} onDoubleClick={() => { setSplit(37); unified?.resize(37); }} axis={() => (integration?.shadow.host.clientWidth ?? window.innerWidth) <= 640 ? 'y' : 'x'} scale={() => { const rect = workbench.current!.getBoundingClientRect(); return ((integration?.shadow.host.clientWidth ?? window.innerWidth) <= 640 ? rect.height : rect.width) / 100; }} />
 
       <section className="view-pane" aria-label={t.schema}>
         <div className="pane-header view-header"><div className="view-tabs" role="tablist"><button role="tab" id="grid-tab" aria-controls="grid-panel" aria-selected={tab === 'grid'} onClick={() => setTab('grid')}><Grid2X2 size={14} />{t.grid}</button><button role="tab" id="tree-tab" aria-controls="tree-panel" aria-selected={tab === 'tree'} onClick={() => setTab('tree')}><ListTree size={15} />{t.tree}</button></div><div className="pane-actions"><IconButton label={t.expand} onClick={() => expand('all')} disabled={!structured}><ChevronsUpDown size={14} /></IconButton><IconButton label={t.collapse} onClick={() => expand('none')} disabled={!structured}><ChevronsDownUp size={14} /></IconButton><select className="depth-select" aria-label={t.depth} value={typeof expansion === 'number' ? String(expansion) : ''} onChange={event => { if (event.target.value) expand(Number(event.target.value)); }}><option value="">{t.depth}</option>{[1, 2, 3, 4].map(depth => <option value={depth} key={depth}>{depth}</option>)}</select><IconButton label={layout === 'view' ? t.split : t.focusView} onClick={() => setLayout(layout === 'view' ? 'split' : 'view')}>{layout === 'view' ? <Minimize2 size={13} /> : <Maximize2 size={13} />}</IconButton></div></div>
@@ -365,7 +397,7 @@ export function App({ integration, incoming, retry }: {
         <div className="selection-bar"><span className={`type-dot type-${selectedValue === undefined ? 'null' : typeOf(selectedValue)}`} /><span className="node-type">{selectedValue === undefined ? '—' : typeOf(selectedValue)}</span><code title={formatPath(selected)}>{formatPath(selected)}</code><div className="selection-actions"><IconButton label={t.copyPath} disabled={!structured || !bridge?.canCopy} onClick={() => action('copy-path', selected)}><Copy size={13} /></IconButton><IconButton label={t.edit} disabled={!structured || busy} onClick={() => requestEdit(selected)}><Braces size={13} /></IconButton><IconButton label={t.add} disabled={!structured || !['object', 'array'].includes(typeOf(selectedValue ?? null))} onClick={() => action('add', selected)}><Plus size={14} /></IconButton></div></div>
       </section>
     </main>
-    <footer className="app-footer"><span><span className={`status-dot ${doc.error ? 'error' : ''}`} />{doc.error ? 'JSON ERROR' : 'JSON'}</span><span>{displayBytes(byteSize(doc.text))}</span><span>{draftEnabled ? t[draftStatus as 'draftSaved'] : t.draftOff}</span><span className="footer-right">{bridge?.embedded ? 'DBX' : 'JSON Grid'}<span>v0.2.3</span></span></footer>
+    <footer className="app-footer"><span><span className={`status-dot ${doc.error ? 'error' : ''}`} />{doc.error ? 'JSON ERROR' : 'JSON'}</span><span>{displayBytes(byteSize(doc.text))}</span>{!unified && <span>{draftEnabled ? t[draftStatus as 'draftSaved'] : t.draftOff}</span>}<span className="footer-right">{bridge?.embedded ? 'DBX' : 'JSON Grid'}{!unified && <span>v0.2.3</span>}</span></footer>
     <input ref={fileInput} type="file" accept="application/json,.json,.txt" hidden onChange={event => { run(() => fromFile(event.target.files?.[0], filePickerEpoch.current)); event.target.value = ''; }} />
     {!bridge && <div className="boot-overlay"><Grid2X2 className="boot-icon" size={28} /><span>{bootError || t.loading}</span>{bootError && <button className="text-button" onClick={retry ?? (() => window.location.reload())}>{locale === 'zh-CN' ? '重新加载' : 'Reload'}</button>}</div>}
     {toast && <div role="status" className="toast"><Check size={15} /><span>{toast}</span><button aria-label={t.close} onClick={() => setToast('')}><X size={13} /></button></div>}

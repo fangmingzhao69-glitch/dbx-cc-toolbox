@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import {ref,reactive,onMounted,onBeforeUnmount,onDeactivated,shallowRef,nextTick} from 'vue'
+import UnifiedGrid from './UnifiedGrid.vue'
+import {computed,ref,reactive,onMounted,onBeforeUnmount,onDeactivated,shallowRef,nextTick} from 'vue'
 import {host,rpc as invoke,restore,upload,type Name} from './host'
 import {download,exportCsv} from './export'
-const props=defineProps<{tool:'json'|'split'|'csv',tab:string}>()
-const emit=defineEmits<{removed:[],idle:[],grid:[file:{text:string,name:string}],result:[name:string]}>()
+const props=defineProps<{tool:'json'|'split'|'csv',tab:string,title:string}>()
+const emit=defineEmits<{removed:[],idle:[],result:[name:string]}>()
 const filterVisible=ref(false)
 const filterCode=ref('return _.filter(data, row => row != null)')
 async function filterJson(){
@@ -48,6 +49,7 @@ async function compactSource(){
   const first=await rpc('read','json',{rev:rev.json,offset:0})
   const bytes=Uint8Array.from(atob(first).slice(0,8192),c=>c.charCodeAt(0))
   excerpt.value=new TextDecoder().decode(bytes,{stream:true})
+  paged.value=true
   browse.value=true
   docs.json=''
 }
@@ -172,7 +174,7 @@ async function restoreView(){
     mirror.value=imported?.mirror===true&&docs.left===docs.right
   }
   if(!data||!names.every(k=>data.rev[k]===rev[k]))return
-  if(props.tool==='json'&&rev.json&&data.trail?.length>0){
+  if(!unified.value&&props.tool==='json'&&rev.json&&data.trail?.length>0){
     showGrid.value=data.grid!==false
     const last=data.trail.at(-1)
     if(last.node||last.offset)await load('json',last.offset,data.trail)
@@ -208,7 +210,7 @@ onMounted(async()=>{
     const n=Number(await stored)
     if(props.tool!=='csv'&&n>=20&&n<=80)ratio[props.tool]=n
     status.value='就绪'
-    if(props.tool!=='split'&&rev[props.tool]){
+    if(props.tool!=='split'&&rev[props.tool]&&!unified.value){
       await rpc('reopen',props.tool,{rev:rev[props.tool]})
       await load(props.tool,0)
       status.value=browse.value?'大文件浏览 · 仅展示开头，完整数据可在右侧查看':'已恢复'
@@ -335,6 +337,7 @@ async function flush(){
 function submit(pretty=false){
   clearTimeout(timer)
   if(props.tool==='csv')return
+  if(unified.value&&!pretty)return flush()
   return run(async()=>{
     if(props.tool==='split'){for(const k of names)if(dirty.has(k))await save(k)}
     else {
@@ -382,25 +385,37 @@ function enableMirror(){
   mirror.value=true
   change('left')
 }
-let sentRevision=-1
-function openGrid(){
-  void run(async()=>{
-    const text=browse.value?(await restore(key('json'))).text:docs.json
-    sentRevision=rev.json
-    emit('grid',{name:'JSON',text})
-  })
+const paged=ref(false)
+const unified=computed(()=>active.value==='json'&&!browse.value&&!paged.value)
+function gridChange(text:string){
+  if(!paged.value&&text!==docs.json){docs.json=text;change('json')}
 }
-function canApplyGrid(){return props.tool==='json'&&!busy.value&&!dirty.size&&rev.json===sentRevision}
-async function applyGrid(text:string){
-  if(!canApplyGrid())return
-  if(browse.value)await openSource()
+function gridRatio(n:number){
+  ratio.json=n
+  void host?.storage?.set('cr-ratio-'+props.tab,String(n)).catch(()=>{status.value='布局保存失败'})
+}
+function toPaged(text=docs.json){
+  if(busy.value)return
+  if(text===docs.json){toggleView();return}
   checkpoint()
   docs.json=text
+  paged.value=true
   change('json')
-  await submit()
-  sentRevision=rev.json
+  if(text.trim())void submit(true)
 }
-defineExpose({busy,dirty,flush,submit,canApplyGrid,applyGrid})
+function pageWheel(e:WheelEvent){
+  if(e.ctrlKey||e.metaKey||active.value!=='json'||!scroller.value)return
+  const dx=e.deltaX||(e.shiftKey?e.deltaY:0)
+  if(!dx||scroller.value.scrollWidth<=scroller.value.clientWidth)return
+  e.preventDefault()
+  scroller.value.scrollLeft+=dx*(e.deltaMode===1?36:e.deltaMode===2?scroller.value.clientWidth:1)
+}
+function toggleView(){
+  if(!unified.value){paged.value=false;return}
+  paged.value=true
+  if(docs.json.trim())void submit()
+}
+defineExpose({busy,dirty,flush,submit})
 function pick(e:Event,name:Name='csv'){
   const input=e.target as HTMLInputElement
   const file=input.files?.[0]
@@ -429,21 +444,21 @@ function drag(e:PointerEvent){
   <section :aria-busy="busy">
     <input v-if="active==='csv'" type="file" accept=".csv,text/csv" :disabled="busy" @change="pick($event)">
     <button v-else-if="browse" class="primary" :disabled="busy" @click="run(openSource)">加载全文编辑</button>
-    <button v-else class="primary" :disabled="busy||!ready.has(current())" @click="submit()">{{active==='json'?'解析并保存草稿':'保存两侧草稿'}}</button>
+    <button v-else-if="!unified" class="primary" :disabled="busy||!ready.has(current())" @click="submit()">{{active==='json'?'解析并保存草稿':'保存两侧草稿'}}</button>
     <template v-if="active==='csv'">
       <input type="search" placeholder="搜索全部列" v-model="query" :disabled="busy||!pages.csv.total&&!hits" @keydown.enter="search">
       <button :disabled="busy||!pages.csv.total&&!hits" @click="search">{{query?'搜索':'显示全部'}}</button>
     </template>
-    <template v-if="active!=='csv'">
+    <template v-if="active!=='csv'&&!unified">
       <label v-for="n in names" :key="n" class="open-file">{{n==='json'?'打开 JSON':n==='left'?'打开左侧':'打开右侧'}}
         <input type="file" :disabled="busy||!ready.has(n)" @change="pick($event,n)">
       </label>
     </template>
-    <button v-if="active==='json'" :disabled="busy" @click="submit(true)">格式化</button>
+    <button v-if="active==='json'&&!unified" :disabled="busy" @click="submit(true)">格式化</button>
     <template v-if="active==='json'">
-      <button :disabled="busy" @click="history()">撤销</button>
-      <button :disabled="busy" @click="history(true)">重做</button>
-      <button class="edit-grid" :disabled="busy" @click="openGrid">网格编辑</button>
+      <button v-if="!unified" :disabled="busy" @click="history()">撤销</button>
+      <button v-if="!unified" :disabled="busy" @click="history(true)">重做</button>
+      <button v-if="!browse" class="toggle-view" :disabled="busy" @click="toggleView">{{unified?'分页查看':'返回网格'}}</button>
       <button class="show-filter" @click="filterVisible=!filterVisible">高级筛选</button>
       <button class="json-csv" :disabled="busy" @click="csvFromJson">导出 CSV</button>
     </template>
@@ -459,7 +474,8 @@ function drag(e:PointerEvent){
     <button :disabled="busy" class="run-filter" @click="filterJson">在新页签显示结果</button>
   </section>
   <span role="status">{{status}}</span>
-  <article ref="panel" :style="{gridTemplateColumns:active==='csv'?'1fr':ratio[active]+'% 8px minmax(0,1fr)'}">
+  <UnifiedGrid v-if="unified&&ready.has('json')" :name="title" :text="docs.json" :ratio="ratio.json" @change="gridChange" @resize="gridRatio" @paged="toPaged" @failed="msg=>{paged=true;status=msg}"/>
+  <article v-else-if="!unified" ref="panel" :style="{gridTemplateColumns:active==='csv'?'1fr':ratio[active]+'% 8px minmax(0,1fr)'}">
     <textarea v-if="browse" aria-label="JSON 开头预览" readonly :value="excerpt"/>
     <textarea v-else-if="active==='json'" ref="editor" aria-label="JSON 源码" @beforeinput="capture" @keydown.ctrl.z.prevent="history()" @keydown.ctrl.y.prevent="history(true)" v-model="docs.json" :readonly="busy||!ready.has('json')" @paste="paste" @input="change('json')" placeholder="粘贴 JSON，查看嵌套数据" spellcheck="false"/>
     <textarea v-if="active==='split'" aria-label="左侧正文" v-model="docs.left" :readonly="busy" @input="change('left')" @scroll="sync" placeholder="左侧正文"/>
@@ -470,7 +486,7 @@ function drag(e:PointerEvent){
         <button v-for="(item,i) in path" :key="i" :disabled="busy||!pages.json.rows.length" @click="go(i)">{{item.key}}</button>
         <button v-if="pages.json.grid" @click="showGrid=!showGrid">{{showGrid?'列表':'表格'}}</button>
       </nav>
-      <div ref="scroller" class="scroll"><table>
+      <div ref="scroller" class="scroll" @wheel="pageWheel"><table>
         <template v-if="active==='json'&&pages.json.grid&&showGrid">
           <thead><tr><th>下标</th><th v-for="key in pages.json.grid.headers" :key="key">{{key}}</th></tr></thead>
           <tbody><tr v-for="(line,i) in pages.json.grid.body" :key="i">

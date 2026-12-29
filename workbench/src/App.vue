@@ -4,7 +4,7 @@ import Workspace from './Workspace.vue'
 import {createDataTools,dataTools,type ToolId} from './data-tools'
 import {host,rpc,upload,contextText} from './host'
 
-const tools={json:'JSON 解析',csv:'CSV 预览',split:'拆分编辑器'}
+const tools={json:'JSON 解析与编辑',csv:'CSV 预览',split:'拆分编辑器'}
 type Tool=keyof typeof tools
 type Tab={tool:Tool,id:string,title:string}
 const tabs=ref<Tab[]>([])
@@ -15,24 +15,16 @@ const extra=ref<ToolId>()
 const picker=ref<HTMLDetailsElement>()
 const search=ref('')
 let suite:ReturnType<typeof createDataTools>|undefined
-let activeGridSource=''
+
 async function openTool(id:string,payload?:unknown){
   if(picker.value)picker.value.open=false
   search.value=''
   if(id==='json'||id==='csv'||id==='split'){select(id);return}
   if(!Object.hasOwn(dataTools,id)||!surface.value)return
   const tool=id as ToolId
-  if(tool==='jsonworkbench'&&payload)activeGridSource=active.value
   extra.value=tool
   note.value=''
-  suite??=createDataTools(surface.value,msg=>note.value=msg,openTool,file=>{
-    const source=panels.get(activeGridSource)
-    if(source&&source.canApplyGrid()){
-      const tab=tabs.value.find(t=>t.id===activeGridSource)
-      if(tab){focus(tab);void source.applyGrid(file.text);return}
-    }
-    receive({json:file.text},true)
-  })
+  suite??=createDataTools(surface.value,msg=>note.value=msg,openTool)
   try{await suite.open(tool,payload)}
   catch(e){note.value='打开工具失败：'+String(e)}
 }
@@ -205,14 +197,14 @@ onMounted(async()=>{
   window.addEventListener('keydown',e=>{
     if(!e.ctrlKey||e.altKey)return
     if(e.shiftKey&&e.key.toLowerCase()==='k'&&picker.value){e.preventDefault();picker.value.open=true;document.getElementById('tool-search')?.focus();return}
-    if(extra.value)return
+    if(extra.value||e.defaultPrevented)return
     if(e.key.toLowerCase()==='s'){e.preventDefault();void panels.get(active.value)?.submit()}
   })
 })
 </script>
 <template>
 <main :class="{extended:extra}">
-<header><strong>CC 工具箱</strong><small>v0.3.0</small>
+<header><strong>CC 工具箱</strong><small>v0.3.1</small>
   <button v-for="(title,key) in tools" :key="key" :disabled="!started" :class="{chosen:!extra&&key===current}" @click="select(key)">{{title}}</button>
   <details ref="picker" @keydown.esc="picker!.open=false">
     <summary>{{extra?dataTools[extra]:'更多工具'}} ▾</summary>
@@ -247,7 +239,7 @@ onMounted(async()=>{
   <KeepAlive v-if="mounted.includes(t.id)">
     <Workspace v-if="t.id===active" :key="t.id" :tool="t.tool" :tab="t.id"
       :ref="p=>{if(p)panels.set(t.id,p as InstanceType<typeof Workspace>)}"
-      @grid="file=>openTool('jsonworkbench',file)" @result="id=>add('json',{id,tool:'json',title:'筛选结果 '+id.slice(-4)})" @removed="panels.delete(t.id)" @idle="trim" />
+      :title="t.title" @result="id=>add('json',{id,tool:'json',title:'筛选结果 '+id.slice(-4)})" @removed="panels.delete(t.id)" @idle="trim" />
   </KeepAlive>
 </template>
 <div ref="surface" id="data-tools" v-show="!!extra"></div>

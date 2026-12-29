@@ -4,7 +4,7 @@ import {markdownInvoke} from './markdown-host'
 import {printing} from './printing'
 
 export const dataTools={
-  jsonworkbench:'JSON 网格编辑',xml:'XML 数据解析',dbfstudio:'DBF 文件工作台',
+  xml:'XML 数据解析',dbfstudio:'DBF 文件工作台',
   jsondiff:'JSON 内容比对',csvcompare:'CSV 内容比对',escape:'Escape 编解码',
   dataconvert:'数据格式转换',home:'首页数据概览',import:'临时数据建表',
   quicksheet:'快速建数据表',validation:'数据验证排查',drawboard:'自由画板',
@@ -27,7 +27,7 @@ function loadSpreadsheet(){
   })
   return spreadsheet
 }
-export function createDataTools(container:HTMLElement,notify:(s:string)=>void,navigate:(id:string)=>void,send:(file:{text:string,name?:string})=>void){
+export function createDataTools(container:HTMLElement,notify:(s:string)=>void,navigate:(id:string)=>void){
   const surface=container.attachShadow({mode:'open'})
   const entries=new Map<ToolId,Entry>()
   let active:ToolId|undefined
@@ -68,7 +68,7 @@ export function createDataTools(container:HTMLElement,notify:(s:string)=>void,na
       }
     }
     return {toast:notify,bridge:host,settings:wrapped,host:api.createToolHost(host),printing,
-      showTool:(id:string)=>navigate(id==='csvviewer'?'csv':id),openJsonInParser:send,flush:settings.flush,
+      showTool:(id:string)=>navigate(id==='csvviewer'?'csv':id),flush:settings.flush,
       async saveFile(name:string,type:string,data:Blob|Uint8Array|string){
         const blob=data instanceof Blob?data:new Blob([typeof data==='string'?data:data.slice()])
         return download(name,type,blob.size,async offset=>new Uint8Array(await blob.slice(offset,offset+65536).arrayBuffer()),new AbortController().signal,()=>{})

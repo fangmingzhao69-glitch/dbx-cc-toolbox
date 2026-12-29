@@ -2,11 +2,11 @@
   "manifest_version": 1,
   "id": "com.cctoolbox.jsongrid",
   "name": "CC 工具箱 · JSON 解析",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "publisher": "cctoolbox",
-  "description": "Rust 本地工作台，提供 JSON、CSV、DBF、XML、格式转换、Markdown、离线绘图和票据排版等 20 个工具。",
+  "description": "Rust 本地工作台，提供 JSON 自动排版与多页签网格、CSV、DBF、XML、格式转换、Markdown、离线绘图和票据排版等 20 个工具。",
   "icon": "assets/plugin.svg",
-  "source": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/tree/v0.3.0",
+  "source": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/tree/v0.3.1",
   "engines": {
     "dbx": ">=0.6.54",
     "host_api": "^1.4"
@@ -36,7 +36,7 @@
       "type": "workbench",
       "id": "com.cctoolbox.jsongrid.workbench",
       "label": "CC 工具箱 · JSON 解析",
-      "description": "JSON 文本与表格双向查看：嵌套节点展开、条数统计、格式化、压缩、校验、高级筛选、CSV 导出。",
+      "description": "JSON 粘贴自动排版、独立多页签、网格编辑与横向滚动：嵌套节点展开、条数统计、格式化、压缩、校验、高级筛选、CSV 导出。",
       "icon": "assets/plugin.svg",
       "ai": {
         "recommendations": [
@@ -231,7 +231,7 @@
       "contributions": {
         "com.cctoolbox.jsongrid.workbench": {
           "label": "CC 工具箱 · JSON 解析",
-          "description": "JSON 文本与表格双向查看：嵌套节点展开、条数统计、格式化、压缩、校验、高级筛选、CSV 导出。"
+          "description": "JSON 粘贴自动排版、独立多页签、网格编辑与横向滚动：嵌套节点展开、条数统计、格式化、压缩、校验、高级筛选、CSV 导出。"
         },
         "com.cctoolbox.jsongrid.open": {
           "label": "打开 CC 工具箱 · JSON 解析"

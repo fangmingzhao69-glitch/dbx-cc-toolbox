@@ -50,29 +50,48 @@ try{
  await page.setContent('<iframe sandbox="allow-scripts" width="1440" height="920" src="'+origin+'/index.html"></iframe>')
  const f=page.frames()[1]
  await f.waitForSelector('section[aria-busy=false]')
- assert.ok(!requests.some(n=>n.includes('tools/')||n.includes('xlsx')))
+ assert.ok(!requests.some(n=>(n.includes('tools/')&&!n.includes('jsonworkbench/bundle/'))||n.includes('xlsx')))
  const ids=await f.$$eval('details button',buttons=>buttons.map(b=>b.dataset.tool))
- assert.equal(ids.length,17)
+ assert.equal(ids.length,16)
  const src='{"a.b":[{"name":"Before","id":9007199254740993}]}'
- await f.$eval('textarea',(e,text)=>{e.value=text;e.dispatchEvent(new Event('input'))},src)
- await f.waitForFunction(()=>document.querySelector('[role=status]').textContent==='草稿已保存')
- await f.click('.edit-grid')
- await f.waitForFunction(text=>document.querySelector('#data-tools').shadowRoot?.querySelector('.cc-json-workbench-surface')?.shadowRoot?.querySelector('.cm-content')?.textContent===text,{},src)
- const cell=await f.evaluateHandle(()=>[...document.querySelector('#data-tools').shadowRoot.querySelector('.cc-json-workbench-surface').shadowRoot.querySelectorAll('.jg-value')].find(v=>v.textContent==='"Before"'))
+ assert.ok(!ids.includes('jsonworkbench'))
+ const paste=async text=>{
+   await f.waitForSelector('.unified-grid >>> .cm-content')
+   await f.$eval('.unified-grid >>> .cm-content',(el,text)=>{
+     el.focus()
+     const dt=new DataTransfer()
+     dt.setData('text/plain',text)
+     el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}))
+   },text)
+ }
+ await paste(src)
+ await f.waitForFunction(()=>document.querySelector('.unified-grid')?.shadowRoot.querySelectorAll('.cm-line').length>2)
+ const cell=await f.evaluateHandle(()=>[...document.querySelector('.unified-grid').shadowRoot.querySelectorAll('.jg-value')].find(v=>v.textContent==='"Before"'))
  await cell.asElement().focus()
  await page.keyboard.press('F2')
- const inline='#data-tools >>> .cc-json-workbench-surface >>> .jg-inline-editor input'
+ const inline='.unified-grid >>> .jg-inline-editor input'
  await f.waitForSelector(inline)
  await f.$eval(inline,el=>el.select())
  await page.keyboard.type('After')
  await page.keyboard.press('Enter')
- await f.evaluate(()=>[...document.querySelector('#data-tools').shadowRoot.querySelector('.cc-json-workbench-surface').shadowRoot.querySelectorAll('button')].find(b=>['送到 JSON 解析','Open in JSON parser'].includes(b.textContent.trim())).click())
- await f.waitForFunction(()=>document.querySelector('textarea').value.includes('After')&&document.querySelector('section').ariaBusy==='false')
- assert.equal(await f.$$eval('.tab',items=>items.length),1)
- assert.match(await f.$eval('textarea',e=>e.value),/9007199254740993/)
- await f.click('section button:nth-of-type(3)')
- await f.waitForFunction(()=>document.querySelector('textarea').value.includes('Before'))
- console.log('PASS grid edit, send to same revision and undo with exact integer')
+ const gridText=()=>f.$eval('.unified-grid >>> .cm-content',e=>e.textContent)
+ await f.waitForFunction(()=>document.querySelector('.unified-grid').shadowRoot.querySelector('.cm-content').textContent.includes('After'))
+ assert.match(await gridText(),/9007199254740993/)
+ await f.click('.unified-grid >>> button[aria-label="撤销"]')
+ assert.match(await gridText(),/Before/)
+ await f.click('.new')
+ const wide=JSON.stringify([Object.fromEntries(Array.from({length:45},(_,i)=>['column_'+i,i]))])
+ await paste(wide)
+ await f.waitForFunction(()=>{const root=document.querySelector('.unified-grid')?.shadowRoot.querySelector('.jg-grid-root');return root&&root.scrollWidth>root.clientWidth+150})
+ const wheel=delta=>f.$eval('.unified-grid >>> .jg-grid-root',(el,dx)=>{
+   el.dispatchEvent(new WheelEvent('wheel',{deltaX:dx,bubbles:true,cancelable:true}))
+   return el.scrollLeft
+ },delta)
+ assert.ok(await wheel(150)>0)
+ assert.equal(await wheel(-150),0)
+ await f.click('.tab:first-child button')
+ assert.match(await gridText(),/Before/)
+ console.log('PASS automatic paste formatting, grid edit/undo, independent tabs, both horizontal wheel directions')
  const show=async id=>{
    await f.$eval('[data-tool="'+id+'"]',el=>el.click())
    await f.waitForFunction(id=>document.querySelector('#data-tools').shadowRoot?.querySelector('#tool-'+id+':not([hidden])')?.childElementCount||document.querySelector('[role=alert]')?.innerText.includes('打开工具失败'),{},id)
@@ -191,8 +210,7 @@ try{
    if(format==='json')assert.equal(JSON.parse(buffer.toString().replace(/^\uFEFF/,'')).length,5001)
    console.log('PASS DBF',format,saved.size)
  }
- await show('jsonworkbench')
- await f.waitForSelector('#data-tools >>> .cc-json-workbench-surface')
+
  await show('dataconvert')
  const converter=await (await f.waitForSelector('#data-tools >>> .cc-dataconvert-frame')).contentFrame()
  await converter.waitForSelector('#navQuery')

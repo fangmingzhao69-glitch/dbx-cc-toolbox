@@ -347,15 +347,15 @@ export function App({ integration, incoming, retry }: {
     </header>}
 
     <div className="document-toolbar">
-      <div className="filename"><FileJson size={16} /><span>{name}</span><span className="file-badge">JSON</span></div>
+      {unified ? <slot name="workspace-tools" /> : <div className="filename"><FileJson size={16} /><span>{name}</span><span className="file-badge">JSON</span></div>}
       <div className="file-actions">
-        <button className="text-button" onClick={() => run(openFile)} disabled={!bridge || busy}><FolderOpen size={15} /><span>{t.open}</span></button>
-        <button className="text-button" onClick={() => run(paste)} disabled={!bridge?.canPaste || busy}><ClipboardPaste size={15} /><span>{t.paste}</span></button>
+        <button className="text-button" title={t.open} aria-label={t.open} onClick={() => run(openFile)} disabled={!bridge || busy}><FolderOpen size={15} /><span>{t.open}</span></button>
+        <button className="text-button" title={t.paste} aria-label={t.paste} onClick={() => run(paste)} disabled={!bridge?.canPaste || busy}><ClipboardPaste size={15} /><span>{t.paste}</span></button>
         <div className="toolbar-divider" />
         <IconButton label={t.undo} disabled={!doc.canUndo || busy} onClick={doc.undo}><Undo2 size={15} /></IconButton>
         <IconButton label={t.redo} disabled={!doc.canRedo || busy} onClick={doc.redo}><Redo2 size={15} /></IconButton>
         <div className="toolbar-divider" />
-        <button className="primary-button" onClick={() => run(() => exportJSON())} disabled={!structured || !bridge?.canSave || busy}><Download size={14} /><span>{t.save}</span></button>
+        <button className="primary-button" title={t.save} aria-label={t.save} onClick={() => run(() => exportJSON())} disabled={!structured || !bridge?.canSave || busy}><Download size={14} /><span>{t.save}</span></button>
         {unified && languageButton}
         <div className="menu-anchor">
           <IconButton label={t.tools} active={menu} onClick={() => setMenu(!menu)}><MoreHorizontal size={18} /></IconButton>
@@ -376,6 +376,7 @@ export function App({ integration, incoming, retry }: {
       </div>
     </div>
 
+    {unified && <slot name="workspace-panel" />}
     <main className={`workbench layout-${layout}`} ref={workbench} style={{ '--split': `${split}%` } as React.CSSProperties} onDragOver={event => { if (!bridge?.embedded) { event.preventDefault(); } }} onDrop={event => { if (!bridge?.embedded) { event.preventDefault(); run(() => fromFile(event.dataTransfer.files[0])); } }}>
       <section className="source-pane" aria-label={t.source}>
         <div className="pane-header"><div className="pane-title"><Braces size={14} />{t.source}<span className="source-label">JSON</span></div>
@@ -399,7 +400,7 @@ export function App({ integration, incoming, retry }: {
         <div className="selection-bar"><span className={`type-dot type-${selectedValue === undefined ? 'null' : typeOf(selectedValue)}`} /><span className="node-type">{selectedValue === undefined ? '—' : typeOf(selectedValue)}</span><code title={formatPath(selected)}>{formatPath(selected)}</code><div className="selection-actions"><IconButton label={t.copyPath} disabled={!structured || !bridge?.canCopy} onClick={() => action('copy-path', selected)}><Copy size={13} /></IconButton><IconButton label={t.edit} disabled={!structured || busy} onClick={() => requestEdit(selected)}><Braces size={13} /></IconButton><IconButton label={t.add} disabled={!structured || !['object', 'array'].includes(typeOf(selectedValue ?? null))} onClick={() => action('add', selected)}><Plus size={14} /></IconButton></div></div>
       </section>
     </main>
-    <footer className="app-footer"><span><span className={`status-dot ${doc.error ? 'error' : ''}`} />{doc.error ? 'JSON ERROR' : 'JSON'}</span><span>{displayBytes(byteSize(doc.text))}</span>{!unified && <span>{draftEnabled ? t[draftStatus as 'draftSaved'] : t.draftOff}</span>}<span className="footer-right">{bridge?.embedded ? 'DBX' : 'JSON Grid'}{!unified && <span>v0.2.3</span>}</span></footer>
+    <footer className="app-footer"><span><span className={`status-dot ${doc.error ? 'error' : ''}`} />{doc.error ? 'JSON ERROR' : 'JSON'}</span><span>{displayBytes(byteSize(doc.text))}</span>{!unified && <span>{draftEnabled ? t[draftStatus as 'draftSaved'] : t.draftOff}</span>}{unified && <><slot name="workspace-status" />{name !== unified.initial.name && <span className="source-file" title={name}>{name}</span>}</>}<span className="footer-right">{bridge?.embedded ? 'DBX' : 'JSON Grid'}{!unified && <span>v0.2.3</span>}</span></footer>
     <input ref={fileInput} type="file" accept="application/json,.json,.txt" hidden onChange={event => { run(() => fromFile(event.target.files?.[0], filePickerEpoch.current)); event.target.value = ''; }} />
     {!bridge && <div className="boot-overlay"><Grid2X2 className="boot-icon" size={28} /><span>{bootError || t.loading}</span>{bootError && <button className="text-button" onClick={retry ?? (() => window.location.reload())}>{locale === 'zh-CN' ? '重新加载' : 'Reload'}</button>}</div>}
     {toast && <div role="status" className="toast"><Check size={15} /><span>{toast}</span><button aria-label={t.close} onClick={() => setToast('')}><X size={13} /></button></div>}

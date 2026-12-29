@@ -441,7 +441,8 @@ function drag(e:PointerEvent){
 
 <template>
 
-  <section :aria-busy="busy">
+  <UnifiedGrid :enabled="unified&&ready.has('json')" :name="title" :text="docs.json" :ratio="ratio.json" @change="gridChange" @resize="gridRatio" @paged="toPaged" @failed="msg=>{paged=true;status=msg}">
+  <section slot="workspace-tools" :aria-busy="busy">
     <input v-if="active==='csv'" type="file" accept=".csv,text/csv" :disabled="busy" @change="pick($event)">
     <button v-else-if="browse" class="primary" :disabled="busy" @click="run(openSource)">加载全文编辑</button>
     <button v-else-if="!unified" class="primary" :disabled="busy||!ready.has(current())" @click="submit()">{{active==='json'?'解析并保存草稿':'保存两侧草稿'}}</button>
@@ -458,24 +459,36 @@ function drag(e:PointerEvent){
     <template v-if="active==='json'">
       <button v-if="!unified" :disabled="busy" @click="history()">撤销</button>
       <button v-if="!unified" :disabled="busy" @click="history(true)">重做</button>
-      <button v-if="!browse" class="toggle-view" :disabled="busy" @click="toggleView">{{unified?'分页查看':'返回网格'}}</button>
-      <button class="show-filter" @click="filterVisible=!filterVisible">高级筛选</button>
-      <button class="json-csv" :disabled="busy" @click="csvFromJson">导出 CSV</button>
+      <button v-if="!browse" class="toggle-view" :disabled="busy" :title="unified?'分页查看':'返回网格'" :aria-label="unified?'分页查看':'返回网格'" @click="toggleView">
+        <svg v-if="unified" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12H4zM4 9h16M4 20h4m3 0h2m3 0h4"/></svg>
+        <span>{{unified?'分页查看':'返回网格'}}</span>
+      </button>
+      <button class="show-filter" title="高级筛选" aria-label="高级筛选" :aria-expanded="filterVisible" @click="filterVisible=!filterVisible">
+        <svg v-if="unified" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18l-7 9v6l-4 2v-8z"/></svg>
+        <span>高级筛选</span>
+      </button>
+      <button class="json-csv" title="导出 CSV" aria-label="导出 CSV" :disabled="busy" @click="csvFromJson">
+        <svg v-if="unified" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v6H3zM3 7h18M9 4v6m6-6v6m-3 3v8m-4-4 4 4 4-4"/></svg>
+        <span>导出 CSV</span>
+      </button>
     </template>
-    <button class="download" :disabled="busy||(active==='csv'&&!rev.csv)" @click="exportData()">{{active==='csv'?'导出全部':active==='split'?'导出左侧':'导出原文'}}</button>
+    <button class="download" :title="unified?'导出原文':undefined" :aria-label="unified?'导出原文':undefined" :disabled="busy||(active==='csv'&&!rev.csv)" @click="exportData()">
+      <svg v-if="unified" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v6M6 3v18h5M9 8h4m-4 4h3m5 2v7m-3-3 3 3 3-3"/></svg>
+      <span>{{active==='csv'?'导出全部':active==='split'?'导出左侧':'导出原文'}}</span>
+    </button>
     <button v-if="active==='split'||(active==='csv'&&hits)" class="filtered" :disabled="busy" @click="exportData(true)">{{active==='split'?'导出右侧':'导出匹配'}}</button>
     <button v-if="active==='split'" :disabled="busy" @click="enableMirror">{{mirror?'解除镜像':confirming?'确认用左侧覆盖右侧':'开启镜像'}}</button>
     <button v-if="confirming" @click="confirming=false">保留两侧</button>
     <label v-if="active==='split'"><input type="checkbox" v-model="scrollSync">同步滚动</label>
     <button v-if="busy" class="cancel" @click="cancel">取消 {{progress}}%</button>
   </section>
-  <section v-if="filterVisible" class="filter-bar">
+  <section v-if="filterVisible" slot="workspace-panel" class="filter-bar">
     <textarea aria-label="JavaScript 筛选脚本" spellcheck="false" v-model="filterCode" rows="2"/>
     <button :disabled="busy" class="run-filter" @click="filterJson">在新页签显示结果</button>
   </section>
-  <span v-if="status" role="status">{{status}}</span>
-  <UnifiedGrid v-if="unified&&ready.has('json')" :name="title" :text="docs.json" :ratio="ratio.json" @change="gridChange" @resize="gridRatio" @paged="toPaged" @failed="msg=>{paged=true;status=msg}"/>
-  <article v-else-if="!unified" ref="panel" :style="{gridTemplateColumns:active==='csv'?'1fr':ratio[active]+'% 8px minmax(0,1fr)'}">
+  <span v-if="status" :slot="status.length<=12?'workspace-status':'workspace-panel'" role="status">{{status}}</span>
+  </UnifiedGrid>
+  <article v-if="!unified" ref="panel" :style="{gridTemplateColumns:active==='csv'?'1fr':ratio[active]+'% 8px minmax(0,1fr)'}">
     <textarea v-if="browse" aria-label="JSON 开头预览" readonly :value="excerpt"/>
     <textarea v-else-if="active==='json'" ref="editor" aria-label="JSON 源码" @beforeinput="capture" @keydown.ctrl.z.prevent="history()" @keydown.ctrl.y.prevent="history(true)" v-model="docs.json" :readonly="busy||!ready.has('json')" @paste="paste" @input="change('json')" placeholder="粘贴 JSON，查看嵌套数据" spellcheck="false"/>
     <textarea v-if="active==='split'" aria-label="左侧正文" v-model="docs.left" :readonly="busy" @input="change('left')" @scroll="sync" placeholder="左侧正文"/>
@@ -539,4 +552,25 @@ thead th{position:sticky;top:0;background:Canvas;z-index:1}
 .open-file input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
 .open-file:focus-within{outline:2px solid var(--green)}
 [role=status]{overflow-wrap:anywhere;font-size:13px}
+[slot=workspace-tools] button span{opacity:1}
+.unified-grid>[slot=workspace-tools]{gap:5px;min-width:0;flex-shrink:1;scrollbar-width:thin}
+.unified-grid>[slot=workspace-tools] button{display:inline-flex;align-items:center;justify-content:center;height:30px;padding:0 8px;font:12px var(--cc-tool-font);color:var(--cc-tool-text);background:var(--cc-tool-surface);border-radius:6px}
+.unified-grid>[slot=workspace-tools] button:hover{border-color:var(--cc-tool-muted)}
+.unified-grid>[slot=workspace-tools] button[aria-expanded=true]{background:var(--cc-tool-header);color:var(--cc-tool-accent)}
+.unified-grid>[slot=workspace-tools] svg{display:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.unified-grid>[slot=workspace-tools][aria-busy=true] button:not(.cancel){display:none}
+.unified-grid>[slot=workspace-panel]{margin-block:4px 8px;max-height:30%;overflow:auto}
+.unified-grid>[slot=workspace-status]{font-size:12px;opacity:1;white-space:nowrap}
+@container (max-width: 540px){
+  .unified-grid>[slot=workspace-tools]{gap:2px}
+  .unified-grid>[slot=workspace-tools] button:not(.cancel){width:30px;padding:0}
+  .unified-grid>[slot=workspace-tools] button span{display:none}
+  .unified-grid>[slot=workspace-tools] svg{display:block}
+}
+@container (max-width: 390px){
+  .unified-grid>[slot=workspace-tools] button:not(.cancel){width:24px}
+}
+@container (max-width: 320px){
+  .unified-grid>[slot=workspace-tools] button:not(.cancel){width:22px}
+}
 </style>

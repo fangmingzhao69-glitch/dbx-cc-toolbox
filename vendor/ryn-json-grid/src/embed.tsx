@@ -34,11 +34,24 @@ export function mountJsonWorkbench(host: HTMLElement, options: Options) {
       }
       .jg-tool-root { position: relative; }
       .app { height: 100%; min-width: 0; }
-      .app[data-unified] .document-toolbar { height: 40px; padding-inline: 6px; }
+      .app[data-unified] .document-toolbar { height: 40px; gap: 6px; padding-inline: 0; }
       .app[data-unified] .workbench { margin-inline: 0; }
       .app[data-unified] .app-footer { height: 24px; padding-inline: 6px; }
-      @container (max-width: 460px) {
-        .app[data-unified] .file-badge { display: none; }
+      .app[data-unified] .file-actions { flex-shrink: 0; }
+      .app[data-unified] .source-file { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+      @container (max-width: 735px) {
+        .app[data-unified] .file-actions .text-button > span,
+        .app[data-unified] .file-actions .primary-button > span { display: none; }
+        .app[data-unified] .file-actions { gap: 2px; }
+        .app[data-unified] .file-actions .toolbar-divider { margin-inline: 2px; }
+        .app[data-unified] .file-actions :is(.text-button,.primary-button) { padding: 0; width: 30px; }
+      }
+      @container (max-width: 390px) {
+        .app[data-unified] .toolbar-divider { display: none; }
+        .app[data-unified] :is(.file-actions, .menu-anchor) > button { max-width: 24px; }
+      }
+      @container (max-width: 320px) {
+        .app[data-unified] :is(.file-actions, .menu-anchor) > button { max-width: 22px; }
       }
       .app-header { min-width: 0; height: 46px; padding-inline: 14px; }
       .app-header .brand span, .app-header .privacy-label { display: none; }

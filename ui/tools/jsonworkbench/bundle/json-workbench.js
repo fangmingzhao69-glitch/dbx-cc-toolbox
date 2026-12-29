@@ -27470,7 +27470,7 @@ function OS({ integration: e, incoming: t, retry: n } = {}) {
 			}),
 			/* @__PURE__ */ (0, Q.jsxs)("div", {
 				className: "document-toolbar",
-				children: [/* @__PURE__ */ (0, Q.jsxs)("div", {
+				children: [r ? /* @__PURE__ */ (0, Q.jsx)("slot", { name: "workspace-tools" }) : /* @__PURE__ */ (0, Q.jsxs)("div", {
 					className: "filename",
 					children: [
 						/* @__PURE__ */ (0, Q.jsx)(Ly, { size: 16 }),
@@ -27485,12 +27485,16 @@ function OS({ integration: e, incoming: t, retry: n } = {}) {
 					children: [
 						/* @__PURE__ */ (0, Q.jsxs)("button", {
 							className: "text-button",
+							title: M.open,
+							"aria-label": M.open,
 							onClick: () => qe(Qe),
 							disabled: !c || De,
 							children: [/* @__PURE__ */ (0, Q.jsx)(zy, { size: 15 }), /* @__PURE__ */ (0, Q.jsx)("span", { children: M.open })]
 						}),
 						/* @__PURE__ */ (0, Q.jsxs)("button", {
 							className: "text-button",
+							title: M.paste,
+							"aria-label": M.paste,
 							onClick: () => qe($e),
 							disabled: !c?.canPaste || De,
 							children: [/* @__PURE__ */ (0, Q.jsx)(ky, { size: 15 }), /* @__PURE__ */ (0, Q.jsx)("span", { children: M.paste })]
@@ -27511,6 +27515,8 @@ function OS({ integration: e, incoming: t, retry: n } = {}) {
 						/* @__PURE__ */ (0, Q.jsx)("div", { className: "toolbar-divider" }),
 						/* @__PURE__ */ (0, Q.jsxs)("button", {
 							className: "primary-button",
+							title: M.save,
+							"aria-label": M.save,
 							onClick: () => qe(() => Ze()),
 							disabled: !Ke || !c?.canSave || De,
 							children: [/* @__PURE__ */ (0, Q.jsx)(Ny, { size: 14 }), /* @__PURE__ */ (0, Q.jsx)("span", { children: M.save })]
@@ -27609,6 +27615,7 @@ function OS({ integration: e, incoming: t, retry: n } = {}) {
 					]
 				})]
 			}),
+			r && /* @__PURE__ */ (0, Q.jsx)("slot", { name: "workspace-panel" }),
 			/* @__PURE__ */ (0, Q.jsxs)("main", {
 				className: `workbench layout-${fe}`,
 				ref: A,
@@ -27928,6 +27935,11 @@ function OS({ integration: e, incoming: t, retry: n } = {}) {
 					/* @__PURE__ */ (0, Q.jsxs)("span", { children: [/* @__PURE__ */ (0, Q.jsx)("span", { className: `status-dot ${i.error ? "error" : ""}` }), i.error ? "JSON ERROR" : "JSON"] }),
 					/* @__PURE__ */ (0, Q.jsx)("span", { children: DS(Ox(i.text)) }),
 					!r && /* @__PURE__ */ (0, Q.jsx)("span", { children: ve ? M[be] : M.draftOff }),
+					r && /* @__PURE__ */ (0, Q.jsxs)(Q.Fragment, { children: [/* @__PURE__ */ (0, Q.jsx)("slot", { name: "workspace-status" }), m !== r.initial.name && /* @__PURE__ */ (0, Q.jsx)("span", {
+						className: "source-file",
+						title: m,
+						children: m
+					})] }),
 					/* @__PURE__ */ (0, Q.jsxs)("span", {
 						className: "footer-right",
 						children: [c?.embedded ? "DBX" : "JSON Grid", !r && /* @__PURE__ */ (0, Q.jsx)("span", { children: "v0.2.3" })]
@@ -28077,7 +28089,7 @@ var kS = ":root{font-family:var(--font-sans,-apple-system,BlinkMacSystemFont,\"S
 // src/embed.tsx
 function jS(e, t) {
 	let n = e.attachShadow({ mode: "open" }), r = e.ownerDocument.createElement("style");
-	r.textContent = kS.replaceAll(":root[data-appearance=dark]", ":host([data-appearance=dark])").replaceAll(":root", ":host").replace("html,body,#root", ".jg-tool-root").replace("body{color:", ".jg-tool-root{color:").replaceAll(/@media(?=\s*\((?:max-width\s*:|width\s*<=))/g, "@container") + AS + "\n      :host { display: block; flex: 1; min-width: 0; min-height: 0; position: relative; container-type: inline-size; }\n      :host([data-appearance]) {\n        font-family: var(--cc-tool-font);\n        font-size: 14px;\n        --font-mono: var(--cc-tool-mono);\n        --jg-bg: var(--cc-tool-bg);\n        --jg-panel: var(--cc-tool-surface);\n        --jg-table-header: var(--cc-tool-header);\n        --jg-fg: var(--cc-tool-text);\n        --jg-muted: var(--cc-tool-muted);\n        --jg-border: var(--cc-tool-border);\n        --jg-hover: var(--cc-tool-raised);\n        --jg-accent: var(--cc-tool-accent);\n        --jg-accent-soft: var(--cc-tool-header);\n        --jg-danger: var(--cc-tool-danger);\n        --jg-shadow: var(--cc-tool-shadow);\n      }\n      .jg-tool-root { position: relative; }\n      .app { height: 100%; min-width: 0; }\n      .app[data-unified] .document-toolbar { height: 40px; padding-inline: 6px; }\n      .app[data-unified] .workbench { margin-inline: 0; }\n      .app[data-unified] .app-footer { height: 24px; padding-inline: 6px; }\n      @container (max-width: 460px) {\n        .app[data-unified] .file-badge { display: none; }\n      }\n      .app-header { min-width: 0; height: 46px; padding-inline: 14px; }\n      .app-header .brand span, .app-header .privacy-label { display: none; }\n      .app .primary-button { background: var(--cc-tool-accent); color: var(--cc-tool-accent-ink); }\n      .app :is(.text-button, .icon-button, .primary-button) {\n        min-height: var(--cc-tool-control); border-radius: var(--cc-tool-radius);\n      }\n      .app .jg-string { color: var(--cc-tool-accent); }\n      .app .jg-number { color: var(--cc-tool-number); }\n      .app .jg-boolean { color: var(--cc-tool-boolean); }\n      .jg-tool-root .boot-overlay,\n      .jg-tool-root .modal-backdrop, .jg-tool-root .toast { position: absolute; }\n      @container (max-width: 640px) {\n        .app-header .header-actions { flex-shrink: 0; }\n      }\n    ";
+	r.textContent = kS.replaceAll(":root[data-appearance=dark]", ":host([data-appearance=dark])").replaceAll(":root", ":host").replace("html,body,#root", ".jg-tool-root").replace("body{color:", ".jg-tool-root{color:").replaceAll(/@media(?=\s*\((?:max-width\s*:|width\s*<=))/g, "@container") + AS + "\n      :host { display: block; flex: 1; min-width: 0; min-height: 0; position: relative; container-type: inline-size; }\n      :host([data-appearance]) {\n        font-family: var(--cc-tool-font);\n        font-size: 14px;\n        --font-mono: var(--cc-tool-mono);\n        --jg-bg: var(--cc-tool-bg);\n        --jg-panel: var(--cc-tool-surface);\n        --jg-table-header: var(--cc-tool-header);\n        --jg-fg: var(--cc-tool-text);\n        --jg-muted: var(--cc-tool-muted);\n        --jg-border: var(--cc-tool-border);\n        --jg-hover: var(--cc-tool-raised);\n        --jg-accent: var(--cc-tool-accent);\n        --jg-accent-soft: var(--cc-tool-header);\n        --jg-danger: var(--cc-tool-danger);\n        --jg-shadow: var(--cc-tool-shadow);\n      }\n      .jg-tool-root { position: relative; }\n      .app { height: 100%; min-width: 0; }\n      .app[data-unified] .document-toolbar { height: 40px; gap: 6px; padding-inline: 0; }\n      .app[data-unified] .workbench { margin-inline: 0; }\n      .app[data-unified] .app-footer { height: 24px; padding-inline: 6px; }\n      .app[data-unified] .file-actions { flex-shrink: 0; }\n      .app[data-unified] .source-file { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }\n      @container (max-width: 735px) {\n        .app[data-unified] .file-actions .text-button > span,\n        .app[data-unified] .file-actions .primary-button > span { display: none; }\n        .app[data-unified] .file-actions { gap: 2px; }\n        .app[data-unified] .file-actions .toolbar-divider { margin-inline: 2px; }\n        .app[data-unified] .file-actions :is(.text-button,.primary-button) { padding: 0; width: 30px; }\n      }\n      @container (max-width: 390px) {\n        .app[data-unified] .toolbar-divider { display: none; }\n        .app[data-unified] :is(.file-actions, .menu-anchor) > button { max-width: 24px; }\n      }\n      @container (max-width: 320px) {\n        .app[data-unified] :is(.file-actions, .menu-anchor) > button { max-width: 22px; }\n      }\n      .app-header { min-width: 0; height: 46px; padding-inline: 14px; }\n      .app-header .brand span, .app-header .privacy-label { display: none; }\n      .app .primary-button { background: var(--cc-tool-accent); color: var(--cc-tool-accent-ink); }\n      .app :is(.text-button, .icon-button, .primary-button) {\n        min-height: var(--cc-tool-control); border-radius: var(--cc-tool-radius);\n      }\n      .app .jg-string { color: var(--cc-tool-accent); }\n      .app .jg-number { color: var(--cc-tool-number); }\n      .app .jg-boolean { color: var(--cc-tool-boolean); }\n      .jg-tool-root .boot-overlay,\n      .jg-tool-root .modal-backdrop, .jg-tool-root .toast { position: absolute; }\n      @container (max-width: 640px) {\n        .app-header .header-actions { flex-shrink: 0; }\n      }\n    ";
 	let i = e.ownerDocument.createElement("div");
 	i.className = "jg-tool-root", n.append(r, i);
 	let a = (0, v.createRoot)(i), o = {

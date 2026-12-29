@@ -6,7 +6,7 @@
     "name": "CC 工具箱自托管仓库",
     "homepage": "https://fangmingzhao69-glitch.github.io/dbx-cc-toolbox/catalog/index.json"
   },
-  "generatedAt": "2026-12-29T16:16:46.336Z",
+  "generatedAt": "2026-12-29T16:51:14.771Z",
   "plugins": [
     {
       "id": "com.cctoolbox.jsongrid",
@@ -14,7 +14,7 @@
       "description": "Rust 本地工作台，提供 JSON 自动排版与多页签网格、CSV、DBF、XML、格式转换、Markdown、离线绘图和票据排版等 19 个工具。",
       "publisher": "cctoolbox",
       "license": "Apache-2.0",
-      "icon": "https://fangmingzhao69-glitch.github.io/dbx-cc-toolbox/plugins/com.cctoolbox.jsongrid/0.3.4/plugin.svg",
+      "icon": "https://fangmingzhao69-glitch.github.io/dbx-cc-toolbox/plugins/com.cctoolbox.jsongrid/0.3.5/plugin.svg",
       "tags": [
         "json",
         "grid",
@@ -28,20 +28,20 @@
         "host.filesystem",
         "host.clipboard:read"
       ],
-      "source": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/tree/v0.3.4",
-      "latestVersion": "0.3.4",
+      "source": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/tree/v0.3.5",
+      "latestVersion": "0.3.5",
       "versions": [
         {
-          "version": "0.3.4",
-          "releasedAt": "2026-12-29T16:16:46.336Z",
-          "releaseNotes": "# CC 工具箱 0.3.4\n\n- 去掉 JSON 编辑器顶部的“JSON 网格”标题栏，语言切换移至文件工具栏的“…”旁。\n- 收紧文件工具栏和底部状态栏，去掉编辑区两侧的重复留白，给源码和网格留出更多空间。",
+          "version": "0.3.5",
+          "releasedAt": "2026-12-29T16:51:14.771Z",
+          "releaseNotes": "# CC 工具箱 0.3.5\n\n- JSON 网格的分页查看、高级筛选、导出 CSV 和导出原文与打开文件、粘贴、撤销、重做、导出 JSON 等操作合并为一行。窗口变窄时显示图标，悬停可查看操作名称。\n- 工具栏不再重复显示页签标题。打开文件后，文件名和简短的保存状态显示在底部，展开高级筛选时才显示脚本输入区。",
           "artifacts": [
             {
               "target": "windows-x64",
-              "url": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/releases/download/repo-v0.3.4/com.cctoolbox.jsongrid-0.3.4-windows-x64.signed.dbxp",
-              "sha256": "0a218e39f098e39eefa0428202a2f2ad486a8a228db939f31210af807080ecb2",
+              "url": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/releases/download/repo-v0.3.5/com.cctoolbox.jsongrid-0.3.5-windows-x64.signed.dbxp",
+              "sha256": "a59e2baec384c6670b38c5da2f8ab9fd1931acdce8b3ab1256b00addcb58d22b",
               "signingKeyId": "cctoolbox-local-2026",
-              "size": 30894563
+              "size": 30895808
             }
           ]
         }

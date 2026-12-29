@@ -3,7 +3,7 @@ import CodeMirror from '@uiw/react-codemirror';
 import { json } from '@codemirror/lang-json';
 import { foldGutter } from '@codemirror/language';
 import { EditorView } from '@codemirror/view';
-import { ArrowDown, ArrowUp, Braces, Check, ChevronRight, ChevronsDownUp, ChevronsUpDown, ClipboardPaste, Copy, Download, FileJson, FolderOpen, Grid2X2, ListTree, Maximize2, Minimize2, Moon, MoreHorizontal, Plus, Redo2, Search, ShieldCheck, SlidersHorizontal, Sun, Undo2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Braces, Check, ChevronRight, ChevronsDownUp, ChevronsUpDown, ClipboardPaste, Copy, Download, Eraser, FileJson, FolderOpen, Grid2X2, ListTree, Maximize2, Minimize2, Moon, MoreHorizontal, Plus, Redo2, Search, ShieldCheck, SlidersHorizontal, Sun, Undo2, X } from 'lucide-react';
 import { formatPath, getAt, insertAt, parseJson, removeAt, renameAt, renameColumn, setAt, stringifyJson, typeOf, type JsonPath, type JsonValue } from './core/json';
 import { Bridge, byteSize, clearDraft, createBridge, MAX_FILE_BYTES, readDraft, saveDraft, type Appearance, type Locale } from './host/bridge';
 import { ViewPanels } from './components/ViewPanels';
@@ -94,6 +94,7 @@ export function App({ integration, incoming, retry }: {
   const [busy, setBusy] = useState(false);
   const [bootError, setBootError] = useState('');
   const [dragging, setDragging] = useState(false);
+  const clearDialog = useRef<HTMLDialogElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const workbench = useRef<HTMLDivElement>(null);
@@ -264,6 +265,24 @@ export function App({ integration, incoming, retry }: {
     try { if (await bridge.save(node ? 'selection.json' : name, stringifyJson(node ? getAt(value, selected) : value, 2)) && epoch === importEpoch.current) notify(t.exported); }
     finally { if (epoch === importEpoch.current) setBusy(false); }
   };
+  const canClear = !busy && (doc.text.length > 0 || (unified && name !== unified.initial.name));
+  const clearDocument = () => {
+    if (busy) return;
+    clearDialog.current?.close();
+    clearTimeout(toastTimer.current);
+    setToast('');
+    setMenu(false);
+    if (fileInput.current) fileInput.current.value = '';
+    doc.edit('');
+    setName(unified?.initial.name ?? t.untitled);
+    resetLocation();
+    if (layout !== 'view') editorRef.current?.focus();
+  };
+  const requestClear = () => {
+    setMenu(false);
+    if (unified && !doc.canUndoClear) clearDialog.current?.showModal();
+    else clearDocument();
+  };
   const openFile = async () => {
     if (!bridge) return;
     const epoch = importEpoch.current;
@@ -275,14 +294,18 @@ export function App({ integration, incoming, retry }: {
   const paste = async () => {
     if (!bridge) return;
     const epoch = importEpoch.current;
-    const text = await bridge.paste();
-    load({ name: t.untitled, text }, epoch);
+    setBusy(true);
+    try { load({ name: t.untitled, text: await bridge.paste() }, epoch); }
+    finally { if (epoch === importEpoch.current) setBusy(false); }
   };
   const fromFile = async (file?: File, epoch = importEpoch.current) => {
     if (!file || epoch !== importEpoch.current) return;
     if (file.size > MAX_FILE_BYTES) throw new Error(t.onlyJSON);
-    const bytes = await file.arrayBuffer();
-    if (epoch === importEpoch.current) load({ name: file.name, text: new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/^\uFEFF/, '') }, epoch);
+    setBusy(true);
+    try {
+      const bytes = await file.arrayBuffer();
+      if (epoch === importEpoch.current) load({ name: file.name, text: new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/^\uFEFF/, '') }, epoch);
+    } finally { if (epoch === importEpoch.current) setBusy(false); }
   };
 
   useEffect(() => {
@@ -291,6 +314,7 @@ export function App({ integration, incoming, retry }: {
     const key = (inputEvent: Event) => {
       const event = inputEvent as KeyboardEvent;
       if (event.isComposing || (integration && !integration.isActive())) return;
+      if (clearDialog.current?.open) return;
       if (modal) {
         if (event.key === 'Escape') setModal(null);
         if (event.key === 'Tab') {
@@ -351,6 +375,9 @@ export function App({ integration, incoming, retry }: {
       <div className="file-actions">
         <button className="text-button" title={t.open} aria-label={t.open} onClick={() => run(openFile)} disabled={!bridge || busy}><FolderOpen size={15} /><span>{t.open}</span></button>
         <button className="text-button" title={t.paste} aria-label={t.paste} onClick={() => run(paste)} disabled={!bridge?.canPaste || busy}><ClipboardPaste size={15} /><span>{t.paste}</span></button>
+        {unified && <button type="button" className="text-button clear-document" title={t.clear} aria-label={t.clear} disabled={!bridge || !canClear} onClick={requestClear}>
+          <Eraser size={15} /><span>{locale === 'zh-CN' ? '清空' : 'Clear'}</span>
+        </button>}
         <div className="toolbar-divider" />
         <IconButton label={t.undo} disabled={!doc.canUndo || busy} onClick={doc.undo}><Undo2 size={15} /></IconButton>
         <IconButton label={t.redo} disabled={!doc.canRedo || busy} onClick={doc.redo}><Redo2 size={15} /></IconButton>
@@ -365,7 +392,7 @@ export function App({ integration, incoming, retry }: {
             <button disabled={!structured || !bridge?.canSave} onClick={() => { run(() => exportJSON(true)); setMenu(false); }}>{t.exportNode}</button>
             <div className="dropdown-divider" />
             <button onClick={() => { load({ name: 'orders.json', text: SAMPLE }); setMenu(false); }}>{t.sample}</button>
-            <button onClick={() => { load({ name: t.untitled, text: '' }); setMenu(false); }}>{t.clear}</button>
+            <button disabled={!canClear} onClick={requestClear}>{t.clear}</button>
             <div className="dropdown-divider" />
             {!unified && <><label className="menu-check"><input type="checkbox" checked={draftEnabled} disabled={!bridge?.canStore} onChange={event => { draftIntent.current++; setDraftEnabled(event.target.checked); if (!event.target.checked) { setDraftStatus('draftOff'); if (bridge) run(() => clearDraft(bridge)); } }} />{t.draft}</label>
             <p className="menu-hint">{t.draftInfo}</p>
@@ -401,6 +428,13 @@ export function App({ integration, incoming, retry }: {
       </section>
     </main>
     <footer className="app-footer"><span><span className={`status-dot ${doc.error ? 'error' : ''}`} />{doc.error ? 'JSON ERROR' : 'JSON'}</span><span>{displayBytes(byteSize(doc.text))}</span>{!unified && <span>{draftEnabled ? t[draftStatus as 'draftSaved'] : t.draftOff}</span>}{unified && <><slot name="workspace-status" />{name !== unified.initial.name && <span className="source-file" title={name}>{name}</span>}</>}<span className="footer-right">{bridge?.embedded ? 'DBX' : 'JSON Grid'}{!unified && <span>v0.2.3</span>}</span></footer>
+    {unified && <dialog ref={clearDialog} className="clear-dialog" aria-label={t.clear}>
+      <p>{locale === 'zh-CN' ? '文档较大，清空后无法撤销。只清空当前页签，保留磁盘原文件。' : 'This document is too large to undo clearing. Only this tab will be cleared. The original file is unchanged.'}</p>
+      <div className="modal-footer">
+        <button className="text-button" onClick={() => clearDialog.current?.close()}>{t.cancel}</button>
+        <button className="danger-button" onClick={clearDocument}>{t.clear}</button>
+      </div>
+    </dialog>}
     <input ref={fileInput} type="file" accept="application/json,.json,.txt" hidden onChange={event => { run(() => fromFile(event.target.files?.[0], filePickerEpoch.current)); event.target.value = ''; }} />
     {!bridge && <div className="boot-overlay"><Grid2X2 className="boot-icon" size={28} /><span>{bootError || t.loading}</span>{bootError && <button className="text-button" onClick={retry ?? (() => window.location.reload())}>{locale === 'zh-CN' ? '重新加载' : 'Reload'}</button>}</div>}
     {toast && <div role="status" className="toast"><Check size={15} /><span>{toast}</span><button aria-label={t.close} onClick={() => setToast('')}><X size={13} /></button></div>}

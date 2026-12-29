@@ -39,7 +39,7 @@ export function useDocument(initial: string) {
     catch (error) { return { value: undefined, error: error instanceof Error ? error.message : String(error) }; }
   }, [history.text]);
   return {
-    ...parsed, text: history.text, canUndo: !!history.past.length, canRedo: !!history.future.length,
+    ...parsed, text: history.text, canUndoClear: history.text.length * 2 <= budget, canUndo: !!history.past.length, canRedo: !!history.future.length,
     edit: (text: string, typing = false) => dispatch({ type: 'edit', text, typing, now: Date.now() }),
     reset: (text: string) => dispatch({ type: 'reset', text }),
     apply: (fn: (value: JsonValue) => JsonValue) => {

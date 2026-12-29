@@ -37,6 +37,35 @@ const panel=ref<HTMLElement>()
 const anchors=new Map<number,[number,number]>()
 const browse=ref(false)
 const excerpt=ref('')
+const clearDialog=ref<HTMLDialogElement>()
+function clearPaged(){
+  if(busy.value||!ready.has('json'))return
+  if(browse.value||docs.json.length>16000000){clearDialog.value?.showModal();return}
+  if(!docs.json.length)return
+  checkpoint()
+  docs.json=''
+  anchors.clear()
+  path.value=[{node:0,key:'根节点',offset:0}]
+  change('json')
+  editor.value?.focus()
+}
+async function clearLarge(){
+  clearDialog.value?.close()
+  // Commit the empty draft before releasing the large preview. Never load the full file just to clear it.
+  await run(async()=>{
+    const result=await upload(key('json'),new Blob([]),rev.json,controller!.signal,()=>{},{raw:true})
+    rev.json=result.rev
+    clearTimeout(timer)
+    dirty.delete('json')
+    docs.json=excerpt.value=''
+    pages.json={rows:[],total:0,offset:0}
+    anchors.clear()
+    path.value=[{node:0,key:'根节点',offset:0}]
+    undoStack.length=redoStack.length=0
+    browse.value=paged.value=false
+    status.value='已清空当前页签'
+  })
+}
 async function openSource(){
   if(!browse.value)return
   const draft=await restore(key('json'))
@@ -459,6 +488,7 @@ function drag(e:PointerEvent){
     <template v-if="active==='json'">
       <button v-if="!unified" :disabled="busy" @click="history()">撤销</button>
       <button v-if="!unified" :disabled="busy" @click="history(true)">重做</button>
+      <button v-if="!unified" class="clear-document" :disabled="busy||!ready.has('json')||(!browse&&!docs.json.length)" title="清空文档" @click="clearPaged">清空</button>
       <button v-if="!browse" class="toggle-view" :disabled="busy" :title="unified?'分页查看':'返回网格'" :aria-label="unified?'分页查看':'返回网格'" @click="toggleView">
         <svg v-if="unified" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12H4zM4 9h16M4 20h4m3 0h2m3 0h4"/></svg>
         <span>{{unified?'分页查看':'返回网格'}}</span>
@@ -488,6 +518,11 @@ function drag(e:PointerEvent){
   </section>
   <span v-if="status" :slot="status.length<=12?'workspace-status':'workspace-panel'" role="status">{{status}}</span>
   </UnifiedGrid>
+  <dialog v-if="active==='json'&&!unified" ref="clearDialog" class="clear-preview" aria-label="清空文档">
+    <p>文档较大，清空后无法撤销。只清空当前页签，保留磁盘原文件。</p>
+    <button @click="clearDialog?.close()">取消</button>
+    <button class="confirm-clear" @click="clearLarge">确认清空</button>
+  </dialog>
   <article v-if="!unified" ref="panel" :style="{gridTemplateColumns:active==='csv'?'1fr':ratio[active]+'% 8px minmax(0,1fr)'}">
     <textarea v-if="browse" aria-label="JSON 开头预览" readonly :value="excerpt"/>
     <textarea v-else-if="active==='json'" ref="editor" aria-label="JSON 源码" @beforeinput="capture" @keydown.ctrl.z.prevent="history()" @keydown.ctrl.y.prevent="history(true)" v-model="docs.json" :readonly="busy||!ready.has('json')" @paste="paste" @input="change('json')" placeholder="粘贴 JSON，查看嵌套数据" spellcheck="false"/>
@@ -552,6 +587,10 @@ thead th{position:sticky;top:0;background:Canvas;z-index:1}
 .open-file input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
 .open-file:focus-within{outline:2px solid var(--green)}
 [role=status]{overflow-wrap:anywhere;font-size:13px}
+.clear-preview{max-width:min(360px,90%);border:1px solid var(--line);border-radius:8px}
+.clear-preview::backdrop{background:#0005}
+.clear-preview p{margin:0 0 14px;line-height:1.6}
+.clear-preview .confirm-clear{margin-left:8px;color:light-dark(#aa2525,#ff9696)}
 [slot=workspace-tools] button span{opacity:1}
 .unified-grid>[slot=workspace-tools]{gap:5px;min-width:0;flex-shrink:1;scrollbar-width:thin}
 .unified-grid>[slot=workspace-tools] button{display:inline-flex;align-items:center;justify-content:center;height:30px;padding:0 8px;font:12px var(--cc-tool-font);color:var(--cc-tool-text);background:var(--cc-tool-surface);border-radius:6px}
@@ -561,13 +600,13 @@ thead th{position:sticky;top:0;background:Canvas;z-index:1}
 .unified-grid>[slot=workspace-tools][aria-busy=true] button:not(.cancel){display:none}
 .unified-grid>[slot=workspace-panel]{margin-block:4px 8px;max-height:30%;overflow:auto}
 .unified-grid>[slot=workspace-status]{font-size:12px;opacity:1;white-space:nowrap}
-@container (max-width: 540px){
+@container (max-width: 560px){
   .unified-grid>[slot=workspace-tools]{gap:2px}
   .unified-grid>[slot=workspace-tools] button:not(.cancel){width:30px;padding:0}
   .unified-grid>[slot=workspace-tools] button span{display:none}
   .unified-grid>[slot=workspace-tools] svg{display:block}
 }
-@container (max-width: 390px){
+@container (max-width: 410px){
   .unified-grid>[slot=workspace-tools] button:not(.cancel){width:24px}
 }
 @container (max-width: 320px){

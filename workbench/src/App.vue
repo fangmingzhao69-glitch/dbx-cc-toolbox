@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import {onMounted,ref,shallowReactive} from 'vue'
+import ToolSidebar from "./ToolSidebar.vue"
+import {nextTick,onMounted,ref,shallowReactive} from 'vue'
 import Workspace from './Workspace.vue'
 import {createDataTools,dataTools,type ToolId} from './data-tools'
 import {host,rpc,upload,contextText} from './host'
@@ -12,13 +13,11 @@ const active=ref('')
 const current=ref<Tool>('json')
 const surface=ref<HTMLElement>()
 const extra=ref<ToolId>()
-const picker=ref<HTMLDetailsElement>()
-const search=ref('')
+const sidebar=ref<InstanceType<typeof ToolSidebar>>()
+const strip=ref<HTMLDivElement>()
 let suite:ReturnType<typeof createDataTools>|undefined
 
 async function openTool(id:string,payload?:unknown){
-  if(picker.value)picker.value.open=false
-  search.value=''
   if(id==='json'||id==='csv'||id==='split'){select(id);return}
   if(!Object.hasOwn(dataTools,id)||!surface.value)return
   const tool=id as ToolId
@@ -75,6 +74,7 @@ function focus(tab:Tab){
   current.value=tab.tool
   mounted.value=[...mounted.value.filter(id=>id!==tab.id),tab.id]
   trim()
+  void nextTick(()=>strip.value?.querySelector(".chosen")?.parentElement?.scrollIntoView({block:"nearest",inline:"nearest"}))
   remember()
 }
 function trim(){
@@ -155,6 +155,7 @@ async function flushAll(){
   await pendingContext
   await Promise.all([...panels.values()].map(p=>p.flush()))
   await suite?.dispose()
+  await sidebar.value?.flush()
   await writes
 }
 onMounted(async()=>{
@@ -196,31 +197,25 @@ onMounted(async()=>{
   window.addEventListener('pagehide',()=>{void flushAll().catch(()=>{})})
   window.addEventListener('keydown',e=>{
     if(!e.ctrlKey||e.altKey)return
-    if(e.shiftKey&&e.key.toLowerCase()==='k'&&picker.value){e.preventDefault();picker.value.open=true;document.getElementById('tool-search')?.focus();return}
+    if(e.shiftKey&&e.key.toLowerCase()==='k'){e.preventDefault();void sidebar.value?.find();return}
     if(extra.value||e.defaultPrevented)return
     if(e.key.toLowerCase()==='s'){e.preventDefault();void panels.get(active.value)?.submit()}
   })
 })
 </script>
 <template>
+<div class="workbench">
+<ToolSidebar ref="sidebar" :active="extra??current" :ready="started" @select="openTool" @error="msg=>note=msg"/>
 <main :class="{extended:extra}">
-<header><strong>CC 工具箱</strong><small>v0.3.1</small>
-  <button v-for="(title,key) in tools" :key="key" :disabled="!started" :class="{chosen:!extra&&key===current}" @click="select(key)">{{title}}</button>
-  <details ref="picker" @keydown.esc="picker!.open=false">
-    <summary>{{extra?dataTools[extra]:'更多工具'}} ▾</summary>
-    <div class="tool-list">
-      <input id="tool-search" v-model="search" placeholder="查找工具　Ctrl+Shift+K" @keydown.esc="picker!.open=false">
-      <button v-for="(title,id) in dataTools" :key="id" :data-tool="id" v-show="(title+id).toLowerCase().includes(search.trim().toLowerCase())" :class="{chosen:extra===id}" @click="openTool(id)">{{title}}</button>
-    </div>
-  </details>
-</header>
 <div class="tabs">
+  <div class="tab-strip" ref="strip">
   <div v-for="tab in tabs" :key="tab.id" class="tab">
-    <button :class="{chosen:tab.id===active}" @click="focus(tab)">{{tab.title}}{{panels.get(tab.id)?.dirty.size?' *':''}}{{panels.get(tab.id)?.busy?' …':''}}</button>
+    <button :class="{chosen:!extra&&tab.id===active}" :title="tab.title" @click="focus(tab)">{{tab.title}}{{panels.get(tab.id)?.dirty.size?' *':''}}{{panels.get(tab.id)?.busy?' …':''}}</button>
     <button :aria-label="'关闭 '+tab.title" @click="close(tab)">×</button>
   </div>
-  <button class="new" @click="add(current)" :disabled="!started">＋ 新建</button>
-  <button @click="archived.length?archived=[]:recover()">恢复草稿</button>
+  </div>
+  <button v-if="!extra" class="new" @click="add(current)" :disabled="!started">＋ 新建</button>
+  <button v-if="!extra" @click="archived.length?archived=[]:recover()">恢复草稿</button>
 </div>
 <div v-if="note||archived.length" role="alert">{{note}}
   <div v-if="deletion">
@@ -244,11 +239,21 @@ onMounted(async()=>{
 </template>
 <div ref="surface" id="data-tools" v-show="!!extra"></div>
 </main>
+</div>
 </template>
 <style>
-.tabs,.tab{display:flex;align-items:center;gap:4px;white-space:nowrap}
-.tabs{overflow:auto;flex-shrink:0;padding-bottom:3px}
-.tab{gap:0}.tab button{border-radius:0}.tabs .new{margin-left:auto}
+.workbench{display:flex;position:fixed;inset:0;overflow:hidden}
+.workbench main{flex:1;min-width:0;min-height:0;height:100%;padding:8px 12px;gap:8px}
+.tabs,.tab-strip,.tab{display:flex;align-items:center;gap:4px;white-space:nowrap}
+.tabs{flex:none;border-bottom:1px solid var(--line);padding-bottom:6px}
+.tab-strip{flex:1;min-width:0;overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.tab{gap:0;border-radius:5px;flex:none}
+.tab button{border:0;max-width:200px;text-overflow:ellipsis;overflow:hidden;color:CanvasText}
+.tab button:last-child{padding-inline:8px}
+.tab:has(.chosen),.tab .chosen,.tab:hover{background:color-mix(in srgb,var(--green) 10%,Canvas);color:var(--green)}
+.tab .chosen{background:transparent;font-weight:600}
+.tab button:last-child:hover,.tabs>button:hover{background:var(--line)}
+.tabs>button{font-size:13px;padding:5px 8px}
 [role=alert]{max-height:100px;overflow:auto}
 .draft{display:inline-flex;margin:4px}
 .remove-draft,.remove-confirm{color:light-dark(#aa2525,#ff9696)}
@@ -256,7 +261,4 @@ onMounted(async()=>{
 :root[data-theme=dark]{color-scheme:dark}
 #data-tools{flex:1;display:flex;min-height:0;min-width:0}
 .extended>section,.extended>article,.extended>span[role=status]{display:none}
-summary{cursor:pointer;color:var(--green);list-style:none;white-space:nowrap;padding:6px 10px}
-.tool-list{position:fixed;z-index:50;left:clamp(12px,calc(100vw - 338px),365px);top:54px;max-width:calc(100vw - 24px);max-height:75vh;overflow:auto;display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:12px;border-radius:8px;border:1px solid var(--line);background:Canvas;box-shadow:0 5px 22px #0002}
-#tool-search{grid-column:1/-1;padding:8px;border:1px solid var(--line);border-radius:5px}
 </style>

@@ -43,7 +43,7 @@ async function mount(){
   const start=performance.now()
   await page.setContent('<iframe width="1400" height="820" sandbox="allow-scripts" src="http://127.0.0.1:5199/ui/index.html"></iframe>')
   frame=page.frames()[1]
-  await frame.waitForSelector(old?'.side-item[data-tool=spliteditor]':'header button:not([disabled])',{timeout:8000})
+  await frame.waitForSelector(old?'.side-item[data-tool=spliteditor]':'[data-tool=json]:not([disabled])',{timeout:8000})
   const menu=performance.now()-start
   await frame.waitForSelector(old?'#se-divider':'section[aria-busy=false]',{timeout:8000})
   const editor=performance.now()-start
@@ -89,7 +89,7 @@ try{
     report.hiddenLoaded=await sample()
   }else{
   const idle=()=>frame.waitForSelector('section[aria-busy=false]')
-  const click=i=>frame.click('header button:nth-of-type('+i+')')
+  const click=i=>frame.click('[data-tool='+['json','csv','split'][i-1]+']')
   report.before=await sample()
   const begin=performance.now()
   await click(1);await frame.waitForSelector('tbody tr');await idle()

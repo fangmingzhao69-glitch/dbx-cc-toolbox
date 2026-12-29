@@ -76,7 +76,7 @@ try{
  const f=page.frames()[1]
  await f.waitForSelector('section[aria-busy=false]')
  assert.ok(!requests.some(n=>(n.includes('tools/')&&!n.includes('jsonworkbench/bundle/'))||n.includes('xlsx')))
- const ids=await f.$$eval('details button',buttons=>buttons.map(b=>b.dataset.tool))
+ const ids=await f.$$eval('[data-tool]',buttons=>buttons.map(b=>b.dataset.tool).filter(id=>!['json','csv','split'].includes(id)))
  assert.equal(ids.length,16)
  for(const id of ['drawboard','diagrams','markdown','invoice','printtools'])assert.ok(ids.includes(id))
  const show=async id=>{

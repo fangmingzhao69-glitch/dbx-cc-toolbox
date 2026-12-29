@@ -6,7 +6,9 @@ import {startSidecar} from './scripts/json-test-support.mjs'
 import installSamples from './ui/tools/dbfstudio/samples.js'
 process.env.CC_JSON_SIDECAR_EXE=resolve('native/target/release/cc-toolbox.exe')
 const sample='{"金额":9007199254740993,"金额":1.200,"客户":"张三😀"}'
-const root=process.argv[2]==='seed'?resolve('dist/cr-desktop/0.6.84/c5-rollback/plugin-data/com.cctoolbox.jsongrid'):await fs.mkdtemp(join(tmpdir(),'cc-cr-migrate-'))
+const profile=process.argv[3]||'c5-rollback'
+assert.match(profile,/^c5-[a-zA-Z0-9-]+$/)
+const root=process.argv[2]==='seed'?resolve('dist/cr-desktop/0.6.84',profile,'plugin-data/com.cctoolbox.jsongrid'):await fs.mkdtemp(join(tmpdir(),'cc-cr-migrate-'))
 const save=async(name,value)=>{const path=join(root,name);await fs.mkdir(join(path,'..'),{recursive:true});await fs.writeFile(path,JSON.stringify(value),{flag:'wx'})}
 const data={};installSamples(data)
 await save('json-workbench/session.json',{activeId:'tab-2',tabs:[{id:'tab-1',title:'订单一',text:'[1,2,3]',splitRatio:38},{id:'tab-2',title:'旧版订单',text:sample,splitRatio:63,editorSelection:[1,4],filterCode:'return data;'}]})

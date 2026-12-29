@@ -33,6 +33,7 @@ try{
   console.log('Handshake, checksums, duplicate, conflict and cancel passed')
   browser=await openTestBrowser()
   const page=await browser.newPage()
+  await page.setViewport({width:1060,height:720})
   const calls=[],errors=[]
   const downloads=[]
   await page.exposeFunction('saveResult',(meta,bytes)=>{downloads.push(Buffer.from(bytes));return true})
@@ -59,7 +60,7 @@ try{
   const frame=page.frames()[1]
   page.setDefaultTimeout(6000)
   const idle=()=>frame.waitForSelector('section[aria-busy="false"]')
-  const tab=async i=>{await frame.click('header button:nth-of-type('+i+')');await idle()}
+  const tab=async i=>{await frame.click('[data-tool='+['json','csv','split'][i-1]+']');await idle()}
   await idle()
   assert.equal(await frame.$eval('textarea',e=>e.value),'林')
   assert.ok(!calls.some(([,name])=>name==='json'))
@@ -156,6 +157,10 @@ try{
     await idle()
   }
   assert.equal(await frame.$$eval('.tab',items=>items.length),50)
+  assert.ok(await frame.evaluate(()=>{
+    const rect=s=>document.querySelector(s).getBoundingClientRect()
+    return rect('.tab .chosen').right<=rect('.tab-strip').right+1&&rect('.tabs>button:last-child').right<=innerWidth
+  }))
   await frame.$eval('.new',b=>b.click())
   assert.match(await frame.$eval('[role=alert]',e=>e.textContent),/50/)
   await frame.$eval('.tab:first-child button',el=>el.click());await idle()

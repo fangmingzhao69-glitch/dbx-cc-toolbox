@@ -37,7 +37,9 @@ fn main() {
     if cmd == "rollback" {
         installer.rollback(id).unwrap();
     } else if cmd != "inspect" {
-        let ver = if cmd == "init" { "0.2.19" } else { "0.3.0" };
+        assert!(cmd == "init" || cmd == "upgrade");
+        let ver = args.next().expect("expected signed package version");
+        assert!(ver.split('.').count() == 3 && ver.split('.').all(|s| s.parse::<u32>().is_ok()));
         let path = format!("repo/dist/plugins/{id}/{ver}/{id}-{ver}-windows-x64.signed.dbxp");
         let result = installer
             .install_file(

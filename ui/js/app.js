@@ -76,7 +76,7 @@ function toast(message, kind = 'info') {
   statusEl.textContent = message;
   statusEl.className = kind === 'error' ? 'error' : kind === 'ok' ? 'ok' : '';
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => { statusEl.textContent = '就绪'; statusEl.className = ''; }, 4200);
+  toast.timer = setTimeout(() => { statusEl.textContent = ''; statusEl.className = ''; }, 4200);
 }
 
 // ---------- 行号 / 自动换行 / 分割条 / 表格宽度自适应 ----------
@@ -326,7 +326,7 @@ function activateTab(id, options = {}) {
   state.parser = next.parser || parseJsonDocument(editor.value); next.parser = state.parser; state.filtered = next.filtered || null;
   renderGutter(); renderTabs(); renderGrid(); filterCode.value = next.filterCode ?? filterCode.defaultValue;
   setHint(state.parser.ok, state.parser.ok ? 'JSON 合法' : editor.value.trim() ? '解析失败' : ''); setStats();
-  clearTimeout(toast.timer); statusEl.textContent = next.statusMessage || '就绪'; statusEl.className = next.statusClass || '';
+  clearTimeout(toast.timer); statusEl.textContent = next.statusMessage || ''; statusEl.className = next.statusClass || '';
   const restore = () => {
     if (state.activeId !== id) return;
     if (Array.isArray(next.editorSelection)) editor.setSelectionRange(...next.editorSelection);

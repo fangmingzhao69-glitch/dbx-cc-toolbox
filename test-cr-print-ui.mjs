@@ -100,6 +100,7 @@ try{
     input.dispatchEvent(new Event('change'));
   }, samplePrintPdf().toString('base64'));
   await frame.waitForFunction(() => document.querySelector('#data-tools').shadowRoot.querySelector('.cc-print-tools .app-footer .status-info')?.textContent.includes('2 张'));
+  assert.equal(await frame.$eval('#data-tools >>> .cc-print-tools .fi-status',el=>el.textContent.trim()),'可拖动排序');
   await frame.click('#data-tools >>> .cc-print-tools .app-footer .lp-btn-outline-blue');
   await frame.waitForFunction(() => document.querySelector('#data-tools').shadowRoot.querySelector('.cc-print-tools .el-message')?.textContent.includes('已导出'));
   assert.equal(saved.at(-1).data.subarray(0, 5).toString(), '%PDF-');

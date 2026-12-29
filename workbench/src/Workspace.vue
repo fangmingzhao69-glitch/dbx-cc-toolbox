@@ -209,7 +209,7 @@ onMounted(async()=>{
     }))
     const n=Number(await stored)
     if(props.tool!=='csv'&&n>=20&&n<=80)ratio[props.tool]=n
-    status.value='就绪'
+    status.value=''
     if(props.tool!=='split'&&rev[props.tool]&&!unified.value){
       await rpc('reopen',props.tool,{rev:rev[props.tool]})
       await load(props.tool,0)
@@ -473,7 +473,7 @@ function drag(e:PointerEvent){
     <textarea aria-label="JavaScript 筛选脚本" spellcheck="false" v-model="filterCode" rows="2"/>
     <button :disabled="busy" class="run-filter" @click="filterJson">在新页签显示结果</button>
   </section>
-  <span role="status">{{status}}</span>
+  <span v-if="status" role="status">{{status}}</span>
   <UnifiedGrid v-if="unified&&ready.has('json')" :name="title" :text="docs.json" :ratio="ratio.json" @change="gridChange" @resize="gridRatio" @paged="toPaged" @failed="msg=>{paged=true;status=msg}"/>
   <article v-else-if="!unified" ref="panel" :style="{gridTemplateColumns:active==='csv'?'1fr':ratio[active]+'% 8px minmax(0,1fr)'}">
     <textarea v-if="browse" aria-label="JSON 开头预览" readonly :value="excerpt"/>

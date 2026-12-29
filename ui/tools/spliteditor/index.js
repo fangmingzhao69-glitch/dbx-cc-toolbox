@@ -12,7 +12,7 @@ const DEFAULT_NAMES = { left: "未命名-左.txt", right: "未命名-右.txt" };
 const MAX_FILE_BYTES = 64 * 1024 * 1024;
 const MAX_SESSION_CHARS = 8_000_000;
 const SAVE_DELAY = 400;
-const DEFAULT_HINT = "就绪：左右并排编辑两份文本，拖动中间分隔条调整宽度";
+const DEFAULT_HINT = "左右并排编辑两份文本，拖动中间分隔条调整宽度";
 
 const SAMPLE = {
   left: {

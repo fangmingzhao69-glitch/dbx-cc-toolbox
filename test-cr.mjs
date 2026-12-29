@@ -61,10 +61,13 @@ try{
   page.setDefaultTimeout(6000)
   const idle=()=>frame.waitForSelector('section[aria-busy="false"]')
   const tab=async i=>{await frame.click('[data-tool='+['json','csv','split'][i-1]+']');await idle()}
+  const noIdleRow=async()=>assert.equal(await frame.evaluate(()=>document.querySelector('main > [role=status]')===null),true)
   await idle()
+  await noIdleRow()
   assert.equal(await frame.$eval('textarea',e=>e.value),'林')
   assert.ok(!calls.some(([,name])=>name==='json'))
   await tab(1)
+  await noIdleRow()
   await frame.click('.toggle-view');await idle()
   await frame.$eval('textarea',el=>{
     el.value='{"金额":12345678901234567890,"金额":[[2,3]]}'
@@ -77,6 +80,8 @@ try{
   await frame.click('th button');await idle()
   assert.deepEqual(await frame.$$eval('td',els=>els.map(el=>el.textContent)),['2','3'])
   await tab(2)
+  await noIdleRow()
+  console.log('PASS no idle status row in split, JSON and CSV')
   await frame.$eval('input[type=file]',el=>{
     const dt=new DataTransfer()
     dt.items.add(new File(['a,b\n'+'测试,1\n'.repeat(12000)+'末,2'], 'sample.csv'))

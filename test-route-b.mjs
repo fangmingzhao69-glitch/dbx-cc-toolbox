@@ -721,7 +721,7 @@ try {
   console.log('PASS Markdown rich text, literal Markdown preservation, source mode, native routing and shared theme');
 
   await show('spliteditor');
-  await frame.waitForFunction(() => document.querySelector('#se-hint')?.textContent.includes('就绪'));
+  await frame.waitForFunction(() => document.querySelector('#se-hint')?.textContent.startsWith('左右并排'));
   await frame.type('#se-text-left', 'CSP left');
   await frame.type('#se-text-right', 'CSP right');
   assert.equal(await frame.$eval('#se-text-right', el => el.value), 'CSP right');

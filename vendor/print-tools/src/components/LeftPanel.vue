@@ -368,7 +368,7 @@ function slotSizeText(slot: Slot) {
               >
                 删除
               </button>
-              <span class="fi-status">就绪 · 可拖动排序</span>
+              <span class="fi-status">可拖动排序</span>
             </div>
           </div>
         </div>

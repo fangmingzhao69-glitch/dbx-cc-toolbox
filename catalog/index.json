@@ -6,7 +6,7 @@
     "name": "CC 工具箱自托管仓库",
     "homepage": "https://fangmingzhao69-glitch.github.io/dbx-cc-toolbox/catalog/index.json"
   },
-  "generatedAt": "2026-12-29T14:58:40.343Z",
+  "generatedAt": "2026-12-29T16:16:46.336Z",
   "plugins": [
     {
       "id": "com.cctoolbox.jsongrid",
@@ -14,7 +14,7 @@
       "description": "Rust 本地工作台，提供 JSON 自动排版与多页签网格、CSV、DBF、XML、格式转换、Markdown、离线绘图和票据排版等 19 个工具。",
       "publisher": "cctoolbox",
       "license": "Apache-2.0",
-      "icon": "https://fangmingzhao69-glitch.github.io/dbx-cc-toolbox/plugins/com.cctoolbox.jsongrid/0.3.3/plugin.svg",
+      "icon": "https://fangmingzhao69-glitch.github.io/dbx-cc-toolbox/plugins/com.cctoolbox.jsongrid/0.3.4/plugin.svg",
       "tags": [
         "json",
         "grid",
@@ -28,20 +28,20 @@
         "host.filesystem",
         "host.clipboard:read"
       ],
-      "source": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/tree/v0.3.3",
-      "latestVersion": "0.3.3",
+      "source": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/tree/v0.3.4",
+      "latestVersion": "0.3.4",
       "versions": [
         {
-          "version": "0.3.3",
-          "releasedAt": "2026-12-29T14:58:40.343Z",
-          "releaseNotes": "# CC 工具箱 0.3.3\n\n- JSON、CSV 和拆分编辑器去掉默认的“就绪”提示及其占位。草稿保存、导出、进度和错误信息仍会显示。\n- 票据列表保留“可拖动排序”提示，绘图导入直接显示可导入数量。",
+          "version": "0.3.4",
+          "releasedAt": "2026-12-29T16:16:46.336Z",
+          "releaseNotes": "# CC 工具箱 0.3.4\n\n- 去掉 JSON 编辑器顶部的“JSON 网格”标题栏，语言切换移至文件工具栏的“…”旁。\n- 收紧文件工具栏和底部状态栏，去掉编辑区两侧的重复留白，给源码和网格留出更多空间。",
           "artifacts": [
             {
               "target": "windows-x64",
-              "url": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/releases/download/repo-v0.3.3/com.cctoolbox.jsongrid-0.3.3-windows-x64.signed.dbxp",
-              "sha256": "d6068848b5d8edda7b9c98d5dece56ff35d73d7ada6248e71c1e67124f635b6f",
+              "url": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/releases/download/repo-v0.3.4/com.cctoolbox.jsongrid-0.3.4-windows-x64.signed.dbxp",
+              "sha256": "0a218e39f098e39eefa0428202a2f2ad486a8a228db939f31210af807080ecb2",
               "signingKeyId": "cctoolbox-local-2026",
-              "size": 30894663
+              "size": 30894563
             }
           ]
         }

@@ -141,6 +141,7 @@ export function createDataTools(container:HTMLElement,notify:(s:string)=>void,na
     }
   }
   async function open(id:ToolId,payload?:unknown){
+    if(closing)return
     if(!Object.hasOwn(dataTools,id))throw Error('工具不存在')
     hide()
     const token=sequence
@@ -153,11 +154,23 @@ export function createDataTools(container:HTMLElement,notify:(s:string)=>void,na
     instance.show?.()
     if(payload!==undefined)instance.receive?.(payload)
   }
-  async function dispose(){
-    palette?.disconnect()
-    hide()
-    await Promise.allSettled([...entries.values()].map(async e=>(await e.instance).dispose?.()))
-    await (await shared).flush()
+  let closing:Promise<void>|undefined
+  function dispose(){
+    if(closing)return closing
+    sequence++
+    active=undefined
+    const mounted=[...entries.values()]
+    entries.clear()
+    closing=(async()=>{
+      await Promise.allSettled(mounted.map(async e=>{
+        e.panel.hidden=true
+        try{await (await e.instance).dispose?.()}finally{e.panel.remove()}
+      }))
+      palette?.disconnect()
+      await (await shared).flush()
+      surface.replaceChildren()
+    })()
+    return closing
   }
   return {open,hide,dispose}
 }

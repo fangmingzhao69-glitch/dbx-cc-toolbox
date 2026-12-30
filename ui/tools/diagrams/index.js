@@ -17,8 +17,9 @@ export default function mountDiagrams(ctx, panel) {
   function destroy(session) {
     session.abort.abort();
     session.themeWatch?.disconnect();
-    session.port?.close();
+    if (session.port) { session.port.onmessage = null; session.port.close(); }
     session.frame?.remove();
+    session.frame?.removeAttribute("srcdoc");
     session.status.remove();
     if (current === session) current = undefined;
   }

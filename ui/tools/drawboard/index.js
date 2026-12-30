@@ -75,7 +75,7 @@ function initDrawBoard(panel, notify, saveFile) {
   return {
     show() { resize(); observer?.observe(canvas.parentElement); },
     hide,
-    dispose: hide,
+    dispose() { hide(); canvas.width = canvas.height = 0; },
   };
 }
 

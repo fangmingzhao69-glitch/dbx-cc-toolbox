@@ -1,5 +1,7 @@
 # CC 工具箱项目文档
 
+接手项目请先读 [项目交接文档（0.3.7）](项目交接.md)，其中包含正式版本、代码入口、验证与发布步骤、待验事项。
+
 ## C-R 重构
 
 - [Rust 后端与统一工作台](route-cr-architecture.md)
@@ -17,7 +19,7 @@
 - [拆分编辑器（Split Editor）设计](split-editor-design.md)
 - [各工具文件大小限制（0.2.18 检查）](file-size-limits.md)
 - [JSON 修复与验证结果](json-module-fix-results.md)
-- [0.2.7 更新说明](release-0.2.7.md)
+- [0.3.7 更新说明](release-0.3.7.md)
 
 ## 设计与历史资料
 

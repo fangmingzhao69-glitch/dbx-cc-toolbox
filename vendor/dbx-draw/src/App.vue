@@ -370,6 +370,7 @@ onMounted(async () => {
     const reader = createAssetReader();
     diag("core-start");
     coreAssets = await readCoreAssets(reader);
+    if (disposed) { coreAssets.clear(); return; }
     diag("core-done", `${coreAssets.size} files`);
     if (!coreAssets.has("index.html")) throw new Error("drawio/index.html not readable via host bridge");
     vfs = installVfsShim(reader, (message) => diag("vfs", message));
@@ -387,6 +388,7 @@ onMounted(async () => {
     diag("boot-error", bootError.value);
   }
 
+  if (disposed) return;
   stopThemeListener = host.onThemeChange(() => {
     // Follow the DBX light/dark scheme live: drawio switches via its runtime
     // dark-mode API (the URL parameter only applies at boot).
@@ -404,6 +406,13 @@ onBeforeUnmount(() => {
   answerDiscard(false);
   embed.value?.dispose();
   embed.value = null;
+  coreAssets?.clear();
+  coreAssets = null;
+  vfs = null;
+  delete (window as unknown as Record<string, unknown>).__dbxDraw;
+  const ui = window.__dbxUi as { destroy?: () => void } | undefined;
+  delete window.__dbxUi;
+  ui?.destroy?.();
 });
 </script>
 

@@ -2,53 +2,25 @@
 
 在 DBX 工作台里直接解析、浏览 JSON——不需要启动外部程序。
 
-正式版 **0.3.6（Windows x64）**。DBX 0.6.54 及以上可在插件中心刷新自托管仓库。详见 [更新说明](docs/release-0.3.6.md)。实体打印及系统队列取消仍待实机验证。
+正式版 **0.3.7（Windows x64）**。DBX 0.6.54 及以上可在插件中心刷新自托管仓库。详见 [更新说明](docs/release-0.3.7.md)。实体打印及系统队列取消仍待实机验证。
 
 ## 项目文档与参考资料
 
 - [文档索引](docs/README.md)：当前维护文档、历史项目说明和 JSON 分析资料。
 - [参考仓库说明](docs/参考资料说明.md)：`_references/dbx` 与 `_references/dbx-store` 的用途和独立 Git 管理方式。
 
-![screenshot](docs/screenshot.png)
-
-## 功能（工具箱）
-
-左侧工具栏可收起为图标。悬停工具并点图钉即可固定或取消固定。按 Ctrl+Shift+K 查找工具，使用上下键和回车切换。
-
-| 模块 | 状态 |
-|---|---|
-| JSON 数据解析 | ✅ 完整（表格/嵌套展开/定位高亮/多页签/筛选/导出） |
-| XML 数据解析 | ✅ 树形浏览、原文定位、文件导入、自定义缩进、压缩、复制、校验和 CSV 导出。支持 XML 1.0，禁止 DTD。 |
-| Escape 编解码 | ✅ 兼容 JavaScript Escape 和 UnEscape 的 %XX、%uXXXX 转义，本地运行。 |
-| JSON 内容比对 | ✅ 结构差异（新增/删除/修改节点路径）+ 文本行差异 + JSON 文件导入 |
-| CSV 文件预览 | ✅ 本地 CSV/TSV 解析、全文搜索、行和列分页、行列统计 |
-| CSV 内容比对 | ✅ 双文件、主键/行号匹配、行与列差异、筛选和导出 |
-| 在线绘图工具 | ✅ 画板（颜色/粗细/清空/导出 PNG） |
-| 系统参数配置 | ✅ 主题、字号缩放、清除缓存 |
-| 首页数据概览 | ✅ 读取 DBX 连接列表/状态/方言/数据库，可查询表数量；提供各工具快捷入口 |
-| 临时数据建表 | ✅ 导入 **Excel(.xlsx/.xls)/CSV 文件**或粘贴 JSON/CSV → 推断字段类型 → 生成 CREATE TABLE + 批量 INSERT（批量行数可在设置里调） |
-| 快速建数据表 | ✅ 自定义字段/类型/主键/非空 → 生成 CREATE TABLE；支持粘贴 INSERT SQL 自动解析字段与类型 |
-| 数据验证排查 | ✅ 生成空值/重复/超长/枚举校验 SQL；连接可用时直接执行只读校验；**离线版**支持粘贴 INSERT/CSV/JSON 本地校验（空值/重复/长度/枚举/正则）并导出报告 |
-| 发票打印操作 | ✅（Windows x64，原生侧车）：PDF／图片批量导入、选页、原稿和排版预览、每页 1/2/4 张、边距和套打偏移、模板、打印进度和历史。 |
-| 拆分编辑器 | ✅ 左右并排双栏编辑：行号、自动换行、同步滚动、镜像编辑、打开/保存/拖入文件、交换左右、会话自动恢复。也常被称为分栏编辑窗口、双栏编辑视图。 |
 
 
-- **多解析窗口**：顶部页签可新增/关闭/切换多个 JSON 解析窗口，各自保留内容；双击页签可重命名
+## 当前功能
 
-
-- **JSON 文本区**：行号、语法错误定位（行/列）、格式化、压缩、校验、清空、查找
-- **表格区（GRID）**：
-  - 对象 → 键值表；对象数组 → 多列表格（列自动合并）
-  - 嵌套对象/数组：`[+] [n] {}` / `[+] [n] []` 展开，展开后嵌套表格最多 420px 高、内部滚动
-  - 类型着色（字符串/数字/布尔/null）、行号、单元格省略 + 悬停全文
-  - 展开行整行跨列，宽度自适应
-- **高级筛选**：用 JS + lodash（`_`）处理数据，例如 `return data.qcResults.filter(x => x.score > 1)`
-- **导出 CSV**（对象数组按列导出）
-- **主题**：默认淡绿阅读配色；跟随 DBX 深色主题自动切换
+- 在 DBX 查询结果工具栏点击 **JSON 网格**，选择列和行，点击数组或对象查看子项。宿主传入当前结果最多 500 行，受 2 MiB 上下文限制。此页只读，不自动执行 SQL、不保存查询数据到草稿。JSON 数字按收到的文本展示，宿主已经转换并舍入的数值无法还原。
+- 工作台左栏收纳 19 个工具。点击图钉固定常用项，Ctrl+Shift+K 搜索。JSON、CSV、拆分编辑器共用最多 50 个页签。JSON 可粘贴自动排版、查看原文定位、列筛选、排序、搜索、分页、脚本筛选、导出。清空仅影响当前页签，超出撤销容量时需确认。
+- 其他工具包括 XML、DBF、JSON 与 CSV 比对、Escape、数据转换、临时建表、快速建表、数据验证、Markdown、画板、流程图、发票、票据、首页和设置。DBF 写回须明确授权。数据库查询由 DBX 针对连接逐项授权。
+- [验收与维护记录](docs/项目交接.md)列出已验证范围与仍需实测的项目。
 
 ## 本地开发和打包
 
-在 Windows x64 使用 Rust MSVC、Windows SDK 和 Node 24。安装 workbench 与 vendor/print-tools 的锁定依赖，根目录安装 adm-zip、puppeteer-core。PDFium 使用固定摘要的 Docnet.Core 2.6.0 原生库，可通过 dotnet restore sidecar/InvoiceSidecarNoWf 获取。
+在 Windows x64 使用 Rust MSVC、Windows SDK 和 Node 24。安装 workbench、vendor/ryn-json-grid 与 vendor/print-tools 的锁定依赖，根目录安装 adm-zip、puppeteer-core。PDFium 使用固定摘要的 Docnet.Core 2.6.0 原生库，可通过 dotnet restore sidecar/InvoiceSidecarNoWf 获取。
 
 运行 ./scripts/verify-cr.ps1 生成正式身份的未签名候选包。加 -WithRuntime -WithPlatform 做运行时及平台验证。不要把本地开发包直接当作签名发布包。
 
@@ -75,20 +47,3 @@
 - native/ 是 Rust 后端和文件迁移入口。
 - ui/ 和 vendor/ 提供工具组件、离线资源及旧版测试基线。
 - repo/ 提供本地签名与自托管目录生成脚本。
-
-## 提交官方商店（可选）
-
-官方商店要求由 DBX Store 审核并签名，流程见 https://dbxio.com/cn/docs/plugin-development ：
-
-1. 把本目录推到公开 GitHub 仓库，替换 `submit/` 与 `.dbx-store.json` 里的 `fangmingzhao69-glitch`；
-2. 打 tag `v0.1.0` 并发布 Release（`.github/workflows/plugin-release.yml` 会自动构建未签名候选包并上传）；
-3. Fork `t8y2/dbx-store`，提交一个 PR：`publishers/cctoolbox.json` + `candidates/com.cctoolbox.jsongrid.json`（文件在 `submit/` 下，PR 描述用 `submit/PR_BODY.md`）；
-4. CI 会保持红色并提示 "awaiting DBX Store signing"（正常）；维护者审核后运行签名工作流，最终目录写回 PR，合并后即可在官方插件商店安装。
-
-注意：候选包必须与 Release 里的**未签名** `.dbxp` 字节一致（SHA-256 `aa1bccc4…c3e7`，41,129 字节）。
-
-## 路线图
-
-- [ ] result-view 贡献点：在 DBX 查询结果里直接把 json/jsonb 列渲染成网格
-- [ ] 单元格点击定位 JSON 原文
-- [ ] 列筛选、排序、快速搜索

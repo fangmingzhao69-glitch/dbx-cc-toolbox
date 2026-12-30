@@ -48,7 +48,7 @@ try{
  const boot=`<script>
  const store=new Map()
  window.saved=[]
- window.dbxPlugin={readAsset:window.readAsset,saveFile:(opts,bytes)=>saveResult(opts,Array.from(bytes)),locale:'zh-CN',ready:Promise.resolve(),capabilities:{storage:true,connectionsApi:true,dataApi:true,fileTransfer:{beginSave:true}},
+ window.dbxPlugin={clipboard:{readImage:async()=>{const c=document.createElement('canvas');c.width=12;c.height=9;return {dataBase64:c.toDataURL().split(',')[1],contentType:'image/png'}}},readAsset:window.readAsset,saveFile:(opts,bytes)=>saveResult(opts,Array.from(bytes)),locale:'zh-CN',ready:Promise.resolve(),capabilities:{storage:true,connectionsApi:true,dataApi:true,fileTransfer:{beginSave:true}},
  fileTransfer:{
   beginSave:async meta=>{window.nextSave={...meta,bytes:[]};return {handleId:'fixture',chunkBytes:1024}},
   write:async (_,offset,data)=>{const bytes=typeof data==='string'?Uint8Array.from(atob(data),c=>c.charCodeAt(0)):new Uint8Array(data);if(offset!==window.nextSave.bytes.length)throw Error('offset');window.nextSave.bytes.push(...bytes);return {written:bytes.length}},
@@ -107,6 +107,11 @@ try{
   await markdown.evaluate(() => [...document.querySelectorAll('.dropdown-menu button')]
     .find(button => button.textContent.includes('打开文件…')).click());
   await markdown.waitForFunction(() => document.querySelector('.ProseMirror h1')?.textContent === '集成示例');
+  await markdown.click('[title="插入图片"]')
+  await markdown.click('.image-dialog__clipboard button')
+  await markdown.waitForFunction(()=>document.querySelector('.dropzone__preview')?.naturalWidth===12)
+  await markdown.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.innerText==='取消').click())
+  console.log('PASS Markdown clipboard image via fixture')
   const enterEdit = await markdown.$('.ProseMirror h1');
   await enterEdit.click();
   await page.keyboard.press('End');

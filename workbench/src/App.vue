@@ -152,10 +152,12 @@ function receive(data:unknown,initial=false){
   }).catch(e=>note.value=String(e)).then(()=>{})
 }
 async function flushAll(){
-  await pendingContext
-  await Promise.all([...panels.values()].map(p=>p.flush()))
-  await suite?.dispose()
-  await sidebar.value?.flush()
+  // DBX only waits briefly for its close handshake. Start iframe teardown and
+  // Markdown persistence immediately, alongside the independent draft writes.
+  await Promise.all([
+    suite?.dispose(),sidebar.value?.flush(),
+    pendingContext.then(()=>Promise.all([...panels.values()].map(p=>p.flush())))
+  ])
   await writes
 }
 onMounted(async()=>{

@@ -30,6 +30,11 @@ function collect(path){
   for(const f of readdirSync(path,{withFileTypes:true})){
     const item=path+'/'+f.name
     if(item.startsWith('ui/tools/diagrams/runtime/drawio/')&&/\.js\.part-\d{4}$/.test(item))continue
+    // Apply toolbox wording only to the packaged copy. Keep the upstream checksum intact.
+    if(item==='ui/tools/diagrams/runtime/drawio/resources/dia_zh.txt'){
+      put(item,Buffer.from(read(item,'utf8').replace('confAGMImpReady={1} 个绘图已就绪','confAGMImpReady=可导入 {1} 个绘图')))
+      continue
+    }
     if(item==='ui/tools/diagrams/runtime/toolbox-host.js'){
       put(item,Buffer.concat([Buffer.from("document.documentElement.setAttribute('data-cc-static-bundles','');\n"),read(item)]))
       continue

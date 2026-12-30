@@ -3,8 +3,10 @@ type Host = {
   invoke(method:string, params:unknown,options?:object):Promise<any>
   clipboard?:{readImage?:()=>Promise<{dataBase64:string,contentType:string}>}
   workbench?:{onClose(callback:()=>Promise<void>):void}
+  contributionId?:string
+  copy?:(text:string)=>Promise<void>
   context?:unknown
-  onContext?:(callback:(ctx:unknown)=>void)=>void
+  onContext?:(callback:(ctx:unknown)=>void)=>(()=>void)|void
   saveFile?:(meta:{fileName:string,contentType:string},data:Uint8Array)=>Promise<unknown>
   fileTransfer?:{
     beginSave(meta:{name:string,contentType:string,size:number}):Promise<{handleId:string,chunkBytes:number}|null>

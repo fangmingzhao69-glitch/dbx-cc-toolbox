@@ -45,7 +45,9 @@ function renderWindow(): React.ReactNode {
 
 const standalone = renderWindow();
 
-ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
+const root = ReactDOM.createRoot(document.getElementById('root') as HTMLElement);
+window.addEventListener('pagehide',event=>{ if (!event.persisted) root.unmount(); });
+root.render(
   <React.StrictMode>
     {standalone ? <div className="standalone-root">{standalone}</div> : <App />}
   </React.StrictMode>

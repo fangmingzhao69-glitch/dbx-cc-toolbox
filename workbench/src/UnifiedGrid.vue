@@ -21,7 +21,7 @@ watch(surface,async(el,_,cleanup)=>{
     })
     el.shadowRoot!.addEventListener('wheel',(event)=>{
       const e=event as WheelEvent
-      if(e.ctrlKey||e.metaKey)return
+      if((e.isTrusted&&!e.cancelable)||e.ctrlKey||e.metaKey)return
       const dx=e.deltaX||(e.shiftKey?e.deltaY:0)
       if(!dx)return
       const root=e.composedPath().find(node=>node instanceof HTMLElement&&node.matches('.jg-grid-root,.jg-tree-wrap')) as HTMLElement|undefined

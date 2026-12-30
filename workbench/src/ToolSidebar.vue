@@ -179,7 +179,7 @@ defineExpose({find,flush:()=>writes})
       </div>
       <div v-if="!groups.length" class="empty" aria-live="polite">未找到匹配的工具</div>
     </div>
-    <div v-if="!compact" class="meta"><small>v0.3.6</small><kbd>Ctrl + Shift + K</kbd></div>
+    <div v-if="!compact" class="meta"><small>v0.3.7</small><kbd>Ctrl + Shift + K</kbd></div>
   </nav>
 </div>
 </template>

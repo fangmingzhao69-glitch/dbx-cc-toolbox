@@ -3,7 +3,7 @@
 // New-Item -ItemType Directory -Force dist/cr-runtime/examples
 // Copy-Item scripts/rehearse-release.rs dist/cr-runtime/examples/rehearse.rs
 // cargo build --manifest-path dist/cr-runtime/Cargo.toml --example rehearse
-// node scripts/test-release-upgrade.mjs 0.3.5
+// node scripts/test-release-upgrade.mjs 0.3.6
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import fs from 'node:fs'
@@ -13,7 +13,7 @@ const id='com.cctoolbox.jsongrid'
 const profile='c5-rollback-'+Date.now()
 const root=resolve('dist/cr-desktop/0.6.84',profile)
 const testDirectory=join(root,'plugin-data',id)
-const old=process.argv[2]||'0.3.5',current=JSON.parse(fs.readFileSync('manifest.json')).version
+const old=process.argv[2]||'0.3.6',current=JSON.parse(fs.readFileSync('manifest.json')).version
 assert.notEqual(old,current)
 assert.match(old,/^\d+\.\d+\.\d+$/)
 const snapshot=()=>['ui-storage.json','json-workbench/session.json','markdown-editor/session.json','markdown-editor/settings.json','markdown-editor/chosen-paths.json','dbf-connections.json','demo.dbf'].map(p=>fs.readFileSync(join(testDirectory,p)))

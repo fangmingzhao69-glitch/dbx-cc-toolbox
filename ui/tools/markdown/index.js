@@ -92,8 +92,10 @@ export default function mountMarkdown(ctx, panel) {
       }
       watcher.disconnect();
       lifetime.abort();
-      port?.close();
+      if (port) { port.onmessage = null; port.close(); }
+      port = flushWaiter = undefined;
       frame.remove();
+      frame.removeAttribute("srcdoc");
       status.remove();
     },
   };

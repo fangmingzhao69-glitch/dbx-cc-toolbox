@@ -433,7 +433,7 @@ function toPaged(text=docs.json){
   if(text.trim())void submit(true)
 }
 function pageWheel(e:WheelEvent){
-  if(e.ctrlKey||e.metaKey||active.value!=='json'||!scroller.value)return
+  if((e.isTrusted&&!e.cancelable)||e.ctrlKey||e.metaKey||active.value!=='json'||!scroller.value)return
   const dx=e.deltaX||(e.shiftKey?e.deltaY:0)
   if(!dx||scroller.value.scrollWidth<=scroller.value.clientWidth)return
   e.preventDefault()

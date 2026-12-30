@@ -6,7 +6,7 @@
     "name": "CC 工具箱自托管仓库",
     "homepage": "https://fangmingzhao69-glitch.github.io/dbx-cc-toolbox/catalog/index.json"
   },
-  "generatedAt": "2026-12-29T17:03:08.724Z",
+  "generatedAt": "2026-12-30T02:03:24.399Z",
   "plugins": [
     {
       "id": "com.cctoolbox.jsongrid",
@@ -14,7 +14,7 @@
       "description": "Rust 本地工作台，提供 JSON 自动排版与多页签网格、CSV、DBF、XML、格式转换、Markdown、离线绘图和票据排版等 19 个工具。",
       "publisher": "cctoolbox",
       "license": "Apache-2.0",
-      "icon": "https://fangmingzhao69-glitch.github.io/dbx-cc-toolbox/plugins/com.cctoolbox.jsongrid/0.3.6/plugin.svg",
+      "icon": "https://fangmingzhao69-glitch.github.io/dbx-cc-toolbox/plugins/com.cctoolbox.jsongrid/0.3.7/plugin.svg",
       "tags": [
         "json",
         "grid",
@@ -28,20 +28,20 @@
         "host.filesystem",
         "host.clipboard:read"
       ],
-      "source": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/tree/v0.3.6",
-      "latestVersion": "0.3.6",
+      "source": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/tree/v0.3.7",
+      "latestVersion": "0.3.7",
       "versions": [
         {
-          "version": "0.3.6",
-          "releasedAt": "2026-12-29T17:03:08.724Z",
-          "releaseNotes": "# CC 工具箱 0.3.6\n\n- JSON 网格在“粘贴”旁新增“清空”，支持已打开的文件、粘贴内容和未写完的 JSON。只清空当前页签和对应草稿，不修改磁盘原文件或其他页签。\n- 普通内容可立即撤销。分页模式同样提供清空按钮，大文件预览和无法撤销的超大内容需要确认。\n- 工具栏仍为单行，窄窗口使用橡皮擦图标。",
+          "version": "0.3.7",
+          "releasedAt": "2026-12-30T02:03:24.399Z",
+          "releaseNotes": "# CC 工具箱 0.3.7\n\n- 在 DBX 查询结果工具栏点“JSON 网格”可直接查看 JSON 和 JSONB，支持切换行列、展开嵌套对象、原文复制和分页。仅使用宿主传来的结果快照，不执行 SQL，不自动写入草稿。\n- 关闭工作台时同步启动编辑器资源释放与草稿保存，清理画布、嵌入页面和消息通道。",
           "artifacts": [
             {
               "target": "windows-x64",
-              "url": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/releases/download/repo-v0.3.6/com.cctoolbox.jsongrid-0.3.6-windows-x64.signed.dbxp",
-              "sha256": "8b3e4720cd21b12400f76afc8d08741b4fc29b2cc0b90c79cd05425181b38654",
+              "url": "https://github.com/fangmingzhao69-glitch/dbx-cc-toolbox/releases/download/repo-v0.3.7/com.cctoolbox.jsongrid-0.3.7-windows-x64.signed.dbxp",
+              "sha256": "767d420093071ca4c9cb812c72154c38d98650209bc9e2d2b63caf175d0ef383",
               "signingKeyId": "cctoolbox-local-2026",
-              "size": 30896838
+              "size": 30899738
             }
           ]
         }
